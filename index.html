@@ -48,7 +48,9 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .tag.gone{direction:rtl;text-decoration:line-through;color:var(--mute);opacity:.8}
 .empty{text-align:center;color:var(--mute);padding:24px}
 footer{text-align:center;padding:24px;color:var(--mute);font-size:13px}
-footer button{background:none;border:none;color:var(--mute);cursor:pointer;font:inherit;text-decoration:underline}
+.admbtn{margin-inline-start:auto;padding:6px 14px;border-radius:999px;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.admbtn.on{background:var(--gold);color:#201a16}
+.admbtn[hidden]{display:none}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
 label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -66,10 +68,10 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
 <body>
 <header><button class="theme" id="theme"></button><h1 dir="ltr">LET THERE BE ROCK</h1></header>
 <div class="wrap">
-  <div class="top"><span class="mute" id="who"></span></div>
+  <div class="top"><span class="mute" id="who"></span><button class="admbtn" id="adm" hidden>🔧 ניהול חזרות</button></div>
   <div class="tabs" id="tabs"></div>
   <div id="app"></div>
-  <footer><div style="opacity:.5;margin-bottom:6px">build 1510</div><button id="adm" hidden>ניהול חזרות</button></footer>
+  <footer><div style="opacity:.5;margin-bottom:6px">build 1510</div></footer>
 </div>
 
 <script id="rehearsals" type="application/json">[]</script>
@@ -175,12 +177,12 @@ function exportPage(){
   c.querySelector('#rehearsals').textContent=JSON.stringify(rehearsals).replace(/</g,'\\u003c');
   c.querySelector('#app').innerHTML='';c.querySelector('#tabs').innerHTML='';c.querySelector('#who').textContent='';
   // don't leak the admin's state into the page that goes to everyone
-  c.removeAttribute('data-t');c.querySelector('#theme').textContent='';c.querySelector('#adm').hidden=true;
+  c.removeAttribute('data-t');c.querySelector('#theme').textContent='';const ab=c.querySelector('#adm');ab.hidden=true;ab.classList.remove('on');ab.textContent='🔧 ניהול חזרות';
   const blob=new Blob(['<!doctype html>\n'+c.outerHTML],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='LET_THERE_BE_ROCK.html';a.click()}
 $('#adm').onclick=()=>{
-  if(admin){admin=false;rehearsals=PUBLISHED.slice();tab='rh';render();return}
-  admin=true;const dr=store.get('draft',null);if(Array.isArray(dr))rehearsals=cleanR(dr);tab='rh';render()};
+  if(admin){admin=false;$('#adm').classList.remove('on');$('#adm').textContent='🔧 ניהול חזרות';rehearsals=PUBLISHED.slice();tab='rh';render();return}
+  admin=true;$('#adm').classList.add('on');$('#adm').textContent='✓ יציאה מניהול';const dr=store.get('draft',null);if(Array.isArray(dr))rehearsals=cleanR(dr);tab='rh';render()};
 function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
 chkAdmin();addEventListener('hashchange',chkAdmin);
 render();
