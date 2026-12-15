@@ -66,7 +66,7 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
   <div class="top"><span class="mute" id="who"></span></div>
   <div class="tabs" id="tabs"></div>
   <div id="app"></div>
-  <footer><button id="adm" hidden>ניהול חזרות</button></footer>
+  <footer><div style="opacity:.5;margin-bottom:6px">build 1510</div><button id="adm" hidden>ניהול חזרות</button></footer>
 </div>
 
 <script id="rehearsals" type="application/json">[]</script>
@@ -163,7 +163,8 @@ function exportPage(){
 $('#adm').onclick=()=>{
   if(admin){admin=false;rehearsals=PUBLISHED.slice();tab='rh';render();return}
   admin=true;const dr=store.get('draft',null);if(dr)rehearsals=dr;tab='rh';render()};
-if(/admin/.test(location.hash)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}
+function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
+chkAdmin();addEventListener('hashchange',chkAdmin);
 render();
 </script>
 </body>
