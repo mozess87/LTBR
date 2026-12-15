@@ -71,7 +71,7 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
   <div class="top"><span class="mute" id="who"></span><button class="admbtn" id="adm" hidden>🔧 ניהול חזרות</button></div>
   <div class="tabs" id="tabs"></div>
   <div id="app"></div>
-  <footer><div style="opacity:.5;margin-bottom:6px">build 1510</div></footer>
+  <footer><div style="opacity:.5;margin-bottom:6px">build 1511</div></footer>
 </div>
 
 <script id="rehearsals" type="application/json">[]</script>
@@ -168,7 +168,7 @@ let busy=false,adminMsg='',srcNote='',keyState='unknown',keyObj=null;
 const ss={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 const tok=()=>ss.get('ghTok')||store.get('ghToken','');
 function setTok(t,remember){ss.set('ghTok',t);store.set('ghToken',remember?t:'')}
-function logout(){ss.set('ghTok','');store.set('ghToken','');adminMsg='';keyState='unknown';openAdmin()}
+function logout(){ss.set('ghTok','');store.set('ghToken','');adminMsg='';keyState='unknown';openAdmin();chkAdmin()}
 const te=new TextEncoder(),td=new TextDecoder();
 const toB=u=>{let x='';new Uint8Array(u).forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
 const fromB=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
@@ -269,7 +269,13 @@ function copyWA(){const t=waText();(navigator.clipboard?navigator.clipboard.writ
 $('#adm').onclick=()=>{admin=!admin;adminMsg='';
   $('#adm').classList.toggle('on',admin);$('#adm').textContent=admin?'✓ יציאה מניהול':'🔧 ניהול חזרות';
   tab='rh';if(admin)openAdmin();else{render();loadR()}};
-function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
+// the admin button shows only with #admin in the address, or on a device where the admin is logged in.
+// (older builds saved a permanent 'isAdmin' flag that exposed the button to anyone who ever opened an #admin link — drop it)
+try{localStorage.removeItem('isAdmin')}catch(e){}
+function chkAdmin(){
+  const want=new URLSearchParams(location.hash.slice(1)).has('admin')||!!tok();
+  $('#adm').hidden=!want;
+  if(!want&&admin){admin=false;adminMsg='';$('#adm').classList.remove('on');$('#adm').textContent='🔧 ניהול חזרות';render();loadR()}}
 chkAdmin();addEventListener('hashchange',chkAdmin);
 render();loadR();
 </script>
