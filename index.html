@@ -45,6 +45,7 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .rh .when{font-weight:700;font-size:18px}
 .rh .need{color:var(--ok);font-weight:600;font-size:14px}
 .tag{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--card2);margin-inline-end:4px;direction:ltr;display:inline-block}
+.tag.gone{direction:rtl;text-decoration:line-through;color:var(--mute);opacity:.8}
 .empty{text-align:center;color:var(--mute);padding:24px}
 footer{text-align:center;padding:24px;color:var(--mute);font-size:13px}
 footer button{background:none;border:none;color:var(--mute);cursor:pointer;font:inherit;text-decoration:underline}
@@ -80,8 +81,15 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
 // local (Israel) date as YYYY-MM-DD — toISOString() is UTC and is off by a day after midnight
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=()=>ymd(new Date());
-const songT=n=>{const s=SONGS.find(s=>s.n==n);return s?s.t:'#'+n};
-const PUBLISHED=JSON.parse($('#rehearsals').textContent||'[]');
+// a rehearsal may point at a song that was later removed from the set — never crash, say so
+const songT=n=>{const s=SONGS.find(s=>s.n==n);return s?s.t:`שיר ${n} (הוסר מהסט)`};
+const songTag=n=>SONGS.some(s=>s.n==n)?`<span class="tag">${n}. ${esc(songT(n))}</span>`:`<span class="tag gone" title="השיר הוסר מהסט">${esc(songT(n))}</span>`;
+// keep only well-formed rehearsals so bad/old data can't break the page
+const cleanR=a=>(Array.isArray(a)?a:[]).filter(r=>r&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).map((r,i)=>({
+  id:String(r.id||('r'+i+'_'+r.date)),date:r.date,time:typeof r.time==='string'?r.time:'',
+  place:typeof r.place==='string'?r.place:'',note:typeof r.note==='string'?r.note:'',
+  songs:Array.isArray(r.songs)?r.songs.map(Number).filter(n=>Number.isFinite(n)):[]}));
+const PUBLISHED=cleanR((()=>{try{return JSON.parse($('#rehearsals').textContent||'[]')}catch(e){return []}})());
 let admin=false, rehearsals=PUBLISHED.slice(), me=null, tab='set';
 
 // people index
@@ -110,7 +118,7 @@ function rhCard(r){
   const mine=me?mySongs().map(x=>x.s.n):[];
   const needed=!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
   const past=r.date<today();
-  const sg=r.songs&&r.songs.length?r.songs.map(n=>`<span class="tag">${n}. ${esc(songT(n))}</span>`).join(''):'<span class="tag">כל הסט</span>';
+  const sg=r.songs&&r.songs.length?r.songs.map(songTag).join(''):'<span class="tag">כל הסט</span>';
   return `<div class="card rh ${past?'past':''}"><div class="when">${fmtDate(r.date)} · ${esc(r.time)}</div>
    <div class="mute">${esc(r.place||'')}</div><div style="margin:6px 0">${sg}</div>
    ${r.note?`<div>${esc(r.note)}</div>`:''}
@@ -138,7 +146,8 @@ function render(){
   const nUp=upcoming().length;
   const T=[['set','סט ליסט'],['rh','חזרות'+(nUp?` (${nUp})`:'')]];
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
-  $('#app').innerHTML=VIEWS[tab]();
+  try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)()}
+  catch(e){console.error(e);$('#app').innerHTML='<div class="empty">משהו השתבש בתצוגה 🎸<br>נסו לרענן את הדף.</div>'}
 }
 
 /* ---- admin: add rehearsals, export updated page, WhatsApp text ---- */
@@ -171,7 +180,7 @@ function exportPage(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='LET_THERE_BE_ROCK.html';a.click()}
 $('#adm').onclick=()=>{
   if(admin){admin=false;rehearsals=PUBLISHED.slice();tab='rh';render();return}
-  admin=true;const dr=store.get('draft',null);if(dr)rehearsals=dr;tab='rh';render()};
+  admin=true;const dr=store.get('draft',null);if(Array.isArray(dr))rehearsals=cleanR(dr);tab='rh';render()};
 function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
 chkAdmin();addEventListener('hashchange',chkAdmin);
 render();
