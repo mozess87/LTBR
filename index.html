@@ -138,7 +138,7 @@ const VIEWS={
     const rel=r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
     const all=upcoming(),up=all.filter(rel),past=rehearsals.filter(r=>!all.includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
-    return (admin?adminPanel():'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
+    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
 };
 function upcoming(){const t=today();return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 function setMe(n){me=n;store.set('me',n);render()}
@@ -152,40 +152,73 @@ function render(){
   catch(e){console.error(e);$('#app').innerHTML='<div class="empty">משהו השתבש בתצוגה 🎸<br>נסו לרענן את הדף.</div>'}
 }
 
-/* ---- admin: add rehearsals, export updated page, WhatsApp text ---- */
+/* ---- shared rehearsals: everyone reads rehearsals.json; admin writes it to GitHub ---- */
+const REPO='mozess87/LTBR',RFILE='rehearsals.json',API=`https://api.github.com/repos/${REPO}/contents/${RFILE}`;
+let busy=false,adminMsg='',srcNote='';
+const tok=()=>store.get('ghToken','');
+const b64=s=>{let x='';new TextEncoder().encode(s).forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+function ghReq(method,body){return fetch(API+(method==='GET'?'?ref=main&t='+Date.now():''),{method,cache:'no-store',
+  headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
+async function ghRead(){const r=await ghReq('GET');
+  if(r.status===404)return {list:[],sha:undefined};
+  if(!r.ok)throw new Error(r.status===401?'הטוקן לא תקין או שפג תוקפו':'שגיאת GitHub '+r.status);
+  const j=await r.json();let list=[];try{list=JSON.parse(unb64(j.content))}catch(e){}
+  return {list:cleanR(list),sha:j.sha}}
+// load for everyone: same-site file (updates ~1 min after a save). Admin with a token reads GitHub directly (instant).
+async function loadR(){
+  try{
+    if(admin&&tok()){rehearsals=(await ghRead()).list}
+    else{const r=await fetch(RFILE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;rehearsals=cleanR(await r.json())}
+    srcNote='';
+  }catch(e){srcNote=(admin&&tok()&&e&&e.message)?'✗ '+e.message+' – אפשר להחליף טוקן למטה':'לא הצלחנו לטעון את רשימת החזרות העדכנית. נסו לרענן.'}
+  render()}
+// apply a change on top of the latest file and commit it; retry if someone saved in between
+async function saveR(change,msg){
+  for(let i=0;i<3;i++){
+    const {list,sha}=await ghRead();const next=change(list);
+    const r=await ghReq('PUT',{message:msg,content:b64(JSON.stringify(next,null,1)+'\n'),sha,branch:'main'});
+    if(r.ok){rehearsals=next;return}
+    if(r.status!==409&&r.status!==422)throw new Error(r.status===401?'הטוקן לא תקין או שפג תוקפו':r.status===403||r.status===404?'לטוקן אין הרשאת כתיבה לריפו':'שגיאת GitHub '+r.status);
+  }
+  throw new Error('מישהו שמר במקביל – נסו שוב')}
+async function run(fn,okMsg){if(busy)return;busy=true;adminMsg='⏳ שומר…';render();
+  try{await fn();adminMsg='✓ '+okMsg+' – יופיע אצל כולם תוך כדקה'}catch(e){adminMsg='✗ '+(e&&e.message||'השמירה נכשלה')}
+  busy=false;render()}
+
 function adminPanel(){
+  if(!tok())return `<div class="card"><b>חיבור לשמירה</b>
+   <div class="mute" style="margin:6px 0">כדי שחזרות שתקבע/י יופיעו אצל כולם, הדף שומר אותן בריפו ב-GitHub. צריך פעם אחת טוקן מסוג fine-grained עם הרשאת Contents: Read and write לריפו ${REPO} בלבד. הטוקן נשמר רק בדפדפן הזה.</div>
+   <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">יצירת טוקן ב-GitHub ↗</a>
+   <label>טוקן</label><input id="a_tok" type="password" autocomplete="off" dir="ltr" placeholder="github_pat_…">
+   <div style="margin-top:10px"><button class="btn" onclick="setTok()">שמירה</button></div></div>`;
   const d=new Date();d.setDate(d.getDate()+1);
   return `<div class="card"><b>חזרה חדשה</b>
    <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${ymd(d)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
    <label>מקום</label><input id="a_p" placeholder="מקום החזרה">
    <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}"> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
    <label>הערה</label><input id="a_n" placeholder="אופציונלי">
-   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="addR()">הוסף</button>
-   <button class="btn alt" onclick="exportPage()">⬇ הורד דף מעודכן לשליחה</button>
+   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>
    <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button></div>
-   <div class="mute" style="margin-top:8px">החזרות נשמרות בדפדפן שלך. כדי שהמשתתפים יראו אותן, הורד/י את הדף המעודכן והפץ/י אותו מחדש.</div></div>`}
+   ${adminMsg?`<div style="margin-top:8px;font-weight:600">${esc(adminMsg)}</div>`:''}
+   <div class="mute" style="margin-top:8px"><button class="link" onclick="setTok(true)">החלפת טוקן</button></div></div>`}
+function setTok(clear){if(clear){store.set('ghToken','');adminMsg=''}else{const v=($('#a_tok').value||'').trim();if(!v)return;store.set('ghToken',v);adminMsg=''}
+  loadR()}
 function addR(){
-  const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time)return;
-  rehearsals.push({id:'r'+Date.now(),date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()});
-  store.set('draft',rehearsals);render()}
-function delR(id){rehearsals=rehearsals.filter(r=>r.id!==id);store.set('draft',rehearsals);render()}
+  const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
+  const rec={id:'r'+Date.now(),date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()};
+  run(()=>saveR(l=>[...l,rec],`Add rehearsal ${date} ${time}`),'החזרה נשמרה')}
+function delR(id){const r=rehearsals.find(x=>x.id===id);if(!r||!confirm(`למחוק את החזרה ב-${fmtDate(r.date)}?`))return;
+  run(()=>saveR(l=>l.filter(x=>x.id!==id),`Remove rehearsal ${r.date}`),'החזרה נמחקה')}
 function waText(){
   return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
 function copyWA(){const t=waText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
-function exportPage(){
-  const c=document.documentElement.cloneNode(true);
-  c.querySelector('#rehearsals').textContent=JSON.stringify(rehearsals).replace(/</g,'\\u003c');
-  c.querySelector('#app').innerHTML='';c.querySelector('#tabs').innerHTML='';c.querySelector('#who').textContent='';
-  // don't leak the admin's state into the page that goes to everyone
-  c.removeAttribute('data-t');c.querySelector('#theme').textContent='';const ab=c.querySelector('#adm');ab.hidden=true;ab.classList.remove('on');ab.textContent='🔧 ניהול חזרות';
-  const blob=new Blob(['<!doctype html>\n'+c.outerHTML],{type:'text/html'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='LET_THERE_BE_ROCK.html';a.click()}
-$('#adm').onclick=()=>{
-  if(admin){admin=false;$('#adm').classList.remove('on');$('#adm').textContent='🔧 ניהול חזרות';rehearsals=PUBLISHED.slice();tab='rh';render();return}
-  admin=true;$('#adm').classList.add('on');$('#adm').textContent='✓ יציאה מניהול';const dr=store.get('draft',null);if(Array.isArray(dr))rehearsals=cleanR(dr);tab='rh';render()};
+$('#adm').onclick=()=>{admin=!admin;adminMsg='';
+  $('#adm').classList.toggle('on',admin);$('#adm').textContent=admin?'✓ יציאה מניהול':'🔧 ניהול חזרות';
+  tab='rh';render();loadR()};
 function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
 chkAdmin();addEventListener('hashchange',chkAdmin);
-render();
+render();loadR();
 </script>
 </body>
 </html>
