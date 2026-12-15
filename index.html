@@ -125,7 +125,7 @@ function rhCard(r){
    <div class="mute">${esc(r.place||'')}</div><div style="margin:6px 0">${sg}</div>
    ${r.note?`<div>${esc(r.note)}</div>`:''}
    ${me&&!past?(needed?`<div class="need">✓ ${esc(me)} נדרש/ת</div>`:`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
-   ${admin?`<button class="link" onclick="delR('${r.id}')">מחיקה</button>`:''}</div>`}
+   ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button></div>`:''}</div>`}
 
 const VIEWS={
   set(){
@@ -165,7 +165,7 @@ function render(){
 const REPO='mozess87/LTBR',RFILE='rehearsals.json',KFILE='admin-key.json';
 const API=f=>`https://api.github.com/repos/${REPO}/contents/${f}`;
 var clearForm=false;
-let busy=false,adminMsg='',srcNote='',keyState='unknown',keyObj=null;
+let busy=false,adminMsg='',srcNote='',keyState='unknown',keyObj=null,editId=null;
 const ss={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 const tok=()=>ss.get('ghTok')||store.get('ghToken','');
 function setTok(t,remember){ss.set('ghTok',t);store.set('ghToken',remember?t:'')}
@@ -250,19 +250,29 @@ function adminPanel(){
    ${rem}<div style="margin-top:10px;display:flex;gap:8px"><button class="btn" onclick="setup()" ${busy?'disabled':''}>שמירה</button>
    ${keyObj||have?`<button class="btn alt" onclick="keyState=keyObj?'present':'none';adminMsg='';render()">ביטול</button>`:''}</div>${msg}</div>`}
   const d=new Date();d.setDate(d.getDate()+1);
-  return `<div class="card"><b>חזרה חדשה</b>
-   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${ymd(d)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
-   <label>מקום</label><input id="a_p" placeholder="מקום החזרה">
-   <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}"> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
-   <label>הערה</label><input id="a_n" placeholder="אופציונלי">
-   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>
-   <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button></div>${msg}
+  const ed=editId?rehearsals.find(x=>x.id===editId):null;if(editId&&!ed)editId=null;
+  const v=ed||{date:ymd(d),time:'20:30',place:'',songs:[],note:''},vs=v.songs||[];
+  return `<div class="card" id="rhForm"><b>${ed?'עריכת חזרה':'חזרה חדשה'}</b>
+   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${esc(v.date)}"></div><div><label>שעה</label><input type="time" id="a_t" value="${esc(v.time)}"></div></div>
+   <label>מקום</label><input id="a_p" placeholder="מקום החזרה" value="${esc(v.place||'')}">
+   <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}" ${vs.includes(s.n)?'checked':''}> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
+   <label>הערה</label><input id="a_n" placeholder="אופציונלי" value="${esc(v.note||'')}">
+   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${ed?`<button class="btn" onclick="addR()" ${busy?'disabled':''}>שמירת שינויים</button>
+   <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>
+   <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button>`}</div>${msg}
    <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`}
 function addR(){
   const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
-  const rec={id:'r'+Date.now(),date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()};
+  const f={date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()};
+  if(editId){const id=editId;
+    run(async()=>{await saveR(l=>{if(!l.some(x=>x.id===id))throw new Error('החזרה כבר לא קיימת – אולי נמחקה');return l.map(x=>x.id===id?{...x,...f}:x)},`Edit rehearsal ${date} ${time}`);editId=null;clearForm=true},'השינויים נשמרו – יתעדכנו אצל כולם תוך כדקה');return}
+  const rec={id:'r'+Date.now(),...f};
   run(async()=>{await saveR(l=>[...l,rec],`Add rehearsal ${date} ${time}`);clearForm=true},'החזרה נשמרה – תופיע אצל כולם תוך כדקה')}
+function editR(id){if(busy||!rehearsals.some(x=>x.id===id))return;editId=id;adminMsg='';clearForm=true;tab='rh';render();
+  const f=$('#rhForm');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})}
+function cancelEdit(){editId=null;adminMsg='';clearForm=true;render()}
 function delR(id){const r=rehearsals.find(x=>x.id===id);if(!r||!confirm(`למחוק את החזרה ב-${fmtDate(r.date)}?`))return;
+  if(editId===id){editId=null;clearForm=true}
   run(()=>saveR(l=>l.filter(x=>x.id!==id),`Remove rehearsal ${r.date}`),'החזרה נמחקה – תתעדכן אצל כולם תוך כדקה')}
 function waText(){
   return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
