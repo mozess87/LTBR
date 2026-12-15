@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LET THERE BE ROCK</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&display=swap" rel="stylesheet">
+<meta name="color-scheme" content="dark light">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Heebo:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#14110f;--card:#1f1a17;--card2:#2a231f;--ink:#f4ece4;--mute:#a89a8c;--line:#3a312b;--red:#e5484d;--gold:#f0b44c;--ac:#ea9999;--ok:#5fc78a;--h1:#3a1215;--h2:#14110f;--hink:#fff;--hsub:rgba(255,255,255,.12);--hline:rgba(255,255,255,.35)}
 @media (prefers-color-scheme:light){:root:not([data-t=dark]){--bg:#f7f1ea;--card:#fff;--card2:#f1e8dd;--ink:#201a16;--mute:#7a6b5e;--line:#e2d6c8;--red:#c8323a;--gold:#b9770e;--ac:#c9605f;--ok:#1f8a54;--h1:#f4d6cf;--h2:#f7f1ea;--hink:#3a1215;--hsub:rgba(58,18,21,.06);--hline:rgba(58,18,21,.3)}}
@@ -15,9 +16,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Heebo","Segoe
 .wrap{max-width:720px;margin:0 auto;padding:16px}
 header{position:relative;padding:56px 16px 20px;text-align:center;background:linear-gradient(180deg,var(--h1),var(--h2));color:var(--hink)}
 header h1{margin:0;font-family:'Black Ops One','Impact','Arial Black',sans-serif;font-weight:400;font-size:clamp(22px,8vw,36px);letter-spacing:1px;white-space:nowrap;text-shadow:0 2px 10px rgba(229,72,77,.35)}
-header p{margin:4px 0 0;color:#f0d8c8}
+header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .tabs{display:flex;gap:6px;margin:14px 0;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5}
-.tabs button{flex:1;padding:10px 4px;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-size:15px;cursor:pointer}
+.song:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .tabs button.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
@@ -75,6 +77,10 @@ const SONGS=[{"n": 1, "t": "Piece Of My Heart", "ac": false, "r": [["שירה", 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+// local (Israel) date as YYYY-MM-DD — toISOString() is UTC and is off by a day after midnight
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>ymd(new Date());
+const songT=n=>{const s=SONGS.find(s=>s.n==n);return s?s.t:'#'+n};
 const PUBLISHED=JSON.parse($('#rehearsals').textContent||'[]');
 let admin=false, rehearsals=PUBLISHED.slice(), me=null, tab='set';
 
@@ -84,8 +90,8 @@ SONGS.forEach(s=>s.r.forEach(([role,names])=>names.forEach(n=>{(people[n]=people
 const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'he'));
 
 // filter: optional #p=name preset (not required), remembered
-(function(){const m=decodeURIComponent(location.hash).match(/p=(.+)/);
-  me=(m&&people[m[1]])?m[1]:store.get('me',null); if(me&&!people[me])me=null;
+(function(){const p=new URLSearchParams(location.hash.slice(1)).get('p');
+  me=(p&&people[p])?p:store.get('me',null); if(me&&!people[me])me=null;
   const t=store.get('theme',null); if(t)document.documentElement.dataset.t=t;})();
 function curT(){return document.documentElement.dataset.t||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark')}
 function paintT(){$('#theme').textContent=curT()==='dark'?'☀ Light':'🌙 Dark'}
@@ -96,15 +102,15 @@ function mySongs(){const m={};(people[me]||[]).forEach(x=>{(m[x.s.n]=m[x.s.n]||{
 function lineupHtml(s){return '<div class="lineup">'+s.r.map(([role,ns])=>`<div class="${ns.includes(me)?'me':''}"><span>${esc(role)}</span><span>${ns.length?esc(ns.join(', ')):'<i class="mute">טרם נקבע</i>'}</span></div>`).join('')+'</div>'}
 function nextFor(s){return upcoming().find(r=>!r.songs||!r.songs.length||r.songs.includes(s.n))}
 function shortD(d){const x=new Date(d+'T00:00');return x.toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'numeric'})}
-function songCard(s,roles){const nx=nextFor(s);return `<div class="card song ${s.ac?'ac':''}" onclick="this.classList.toggle('open')"><div class="num">${s.n}</div><div style="flex:1"><h3>${esc(s.t)}${s.ac?'<span class="badge">אקוסטי</span>':''}</h3>${roles?roles.map(r=>`<span class="role">${esc(r)}</span>`).join(''):''}${nx?`<div class="nx">🎸 חזרה: ${shortD(nx.date)} ${esc(nx.time)}</div>`:''}${lineupHtml(s)}</div><div class="chev" aria-hidden="true">⌄</div></div>`}
+function songCard(s,roles){const nx=nextFor(s);return `<div class="card song ${s.ac?'ac':''}" role="button" tabindex="0" aria-expanded="false" onclick="tgl(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tgl(this)}"><div class="num">${s.n}</div><div style="flex:1"><h3>${esc(s.t)}${s.ac?'<span class="badge">אקוסטי</span>':''}</h3>${roles?roles.map(r=>`<span class="role">${esc(r)}</span>`).join(''):''}${nx?`<div class="nx">🎸 חזרה: ${shortD(nx.date)} ${esc(nx.time)}</div>`:''}${lineupHtml(s)}</div><div class="chev" aria-hidden="true">⌄</div></div>`}
 
+function tgl(el){el.setAttribute('aria-expanded',el.classList.toggle('open'))}
 function fmtDate(d){const dt=new Date(d+'T00:00');return dt.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'})}
 function rhCard(r){
   const mine=me?mySongs().map(x=>x.s.n):[];
   const needed=!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
-  const today=new Date().toISOString().slice(0,10);
-  const past=r.date<today;
-  const sg=r.songs&&r.songs.length?r.songs.map(n=>`<span class="tag">${n}. ${esc(SONGS.find(s=>s.n==n).t)}</span>`).join(''):'<span class="tag">כל הסט</span>';
+  const past=r.date<today();
+  const sg=r.songs&&r.songs.length?r.songs.map(n=>`<span class="tag">${n}. ${esc(songT(n))}</span>`).join(''):'<span class="tag">כל הסט</span>';
   return `<div class="card rh ${past?'past':''}"><div class="when">${fmtDate(r.date)} · ${esc(r.time)}</div>
    <div class="mute">${esc(r.place||'')}</div><div style="margin:6px 0">${sg}</div>
    ${r.note?`<div>${esc(r.note)}</div>`:''}
@@ -120,16 +126,17 @@ const VIEWS={
   rh(){
     const mine=me?mySongs().map(x=>x.s.n):null;
     const rel=r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
-    const up=upcoming().filter(rel),past=rehearsals.filter(r=>!upcoming().includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
+    const all=upcoming(),up=all.filter(rel),past=rehearsals.filter(r=>!all.includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
     return (admin?adminPanel():'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
 };
-function upcoming(){const t=new Date().toISOString().slice(0,10);return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+function upcoming(){const t=today();return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 function setMe(n){me=n;store.set('me',n);render()}
 function clearF(){setMe(null)}
 function render(){
   $('#who').textContent=me?('מסנן: '+me):'';
-  const T=[['set','סט ליסט'],['rh','חזרות'+(upcoming().length?` (${upcoming().length})`:'')]];
+  const nUp=upcoming().length;
+  const T=[['set','סט ליסט'],['rh','חזרות'+(nUp?` (${nUp})`:'')]];
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
   $('#app').innerHTML=VIEWS[tab]();
 }
@@ -138,7 +145,7 @@ function render(){
 function adminPanel(){
   const d=new Date();d.setDate(d.getDate()+1);
   return `<div class="card"><b>חזרה חדשה</b>
-   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${d.toISOString().slice(0,10)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
+   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${ymd(d)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
    <label>מקום</label><input id="a_p" placeholder="מקום החזרה">
    <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}"> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
    <label>הערה</label><input id="a_n" placeholder="אופציונלי">
@@ -152,12 +159,14 @@ function addR(){
   store.set('draft',rehearsals);render()}
 function delR(id){rehearsals=rehearsals.filter(r=>r.id!==id);store.set('draft',rehearsals);render()}
 function waText(){
-  return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(n=>SONGS.find(s=>s.n==n).t).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
+  return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
 function copyWA(){const t=waText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
 function exportPage(){
   const c=document.documentElement.cloneNode(true);
   c.querySelector('#rehearsals').textContent=JSON.stringify(rehearsals).replace(/</g,'\\u003c');
   c.querySelector('#app').innerHTML='';c.querySelector('#tabs').innerHTML='';c.querySelector('#who').textContent='';
+  // don't leak the admin's state into the page that goes to everyone
+  c.removeAttribute('data-t');c.querySelector('#theme').textContent='';c.querySelector('#adm').hidden=true;
   const blob=new Blob(['<!doctype html>\n'+c.outerHTML],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='LET_THERE_BE_ROCK.html';a.click()}
 $('#adm').onclick=()=>{
