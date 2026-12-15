@@ -28,11 +28,23 @@
   "date": "2026-12-24",
   "time": "20:30",
   "place": "Assi Road Studios",
+  "note": "",
   "songs": [
    11,
    12,
    13,
    14
+  ]
+ },
+ {
+  "id": "r1797341177179",
+  "date": "2026-12-28",
+  "time": "20:30",
+  "place": "Assi Road Studios",
+  "songs": [
+   10,
+   17,
+   22
   ],
   "note": ""
  }
