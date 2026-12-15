@@ -71,7 +71,7 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
   <div class="top"><span class="mute" id="who"></span><button class="admbtn" id="adm" hidden>🔧 ניהול חזרות</button></div>
   <div class="tabs" id="tabs"></div>
   <div id="app"></div>
-  <footer><div style="opacity:.5;margin-bottom:6px">build 1511</div></footer>
+  <footer><div style="opacity:.5;margin-bottom:6px">build 1512</div></footer>
 </div>
 
 <script id="rehearsals" type="application/json">[]</script>
@@ -131,7 +131,8 @@ const VIEWS={
   set(){
     const f=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select id="flt" onchange="setMe(this.value||null)"><option value="">כולם – הסט המלא</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)} (${new Set(people[n].map(x=>x.s.n)).size})</option>`).join('')}</select></div>`;
     const list=me?mySongs().map(x=>songCard(x.s,x.roles)):SONGS.map(s=>songCard(s,null));
-    const up=upcoming();const rh=up.length?`<div class="mute" style="margin:4px">חזרות קרובות</div>`+up.slice(0,3).map(rhCard).join('')+(up.length>3?`<button class="link" onclick="tab='rh';render()">כל החזרות (${up.length})</button>`:''):'';
+    const mine=me?mySongs().map(x=>x.s.n):null;
+    const up=upcoming().filter(r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n)));const rh=up.length?`<div class="mute" style="margin:4px">חזרות קרובות</div>`+up.slice(0,3).map(rhCard).join('')+(up.length>3?`<button class="link" onclick="tab='rh';render()">כל החזרות (${up.length})</button>`:''):'';
     return rh+f+(me?`<div class="mute" style="margin:4px">${list.length} שירים של ${esc(me)}</div>`:'')+list.join('')},
   rh(){
     const mine=me?mySongs().map(x=>x.s.n):null;
