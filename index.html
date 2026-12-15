@@ -148,50 +148,106 @@ function render(){
   const nUp=upcoming().length;
   const T=[['set','סט ליסט'],['rh','חזרות'+(nUp?` (${nUp})`:'')]];
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
-  try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)()}
+  // keep what the admin typed across redraws (e.g. after an error); cleared only after a successful add
+  const keep={},ks=[...document.querySelectorAll('#app .songs input:checked')].map(x=>x.value);
+  document.querySelectorAll('#app [id^="a_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
+  if(window.clearForm){clearForm=false;for(const k in keep)delete keep[k];ks.length=0}
+  try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)();
+    for(const k in keep){const e=document.getElementById(k);if(e){if(e.type==='checkbox')e.checked=keep[k];else e.value=keep[k]}}
+    ks.forEach(v=>{const e=document.querySelector(`#app .songs input[value="${v}"]`);if(e)e.checked=true})}
   catch(e){console.error(e);$('#app').innerHTML='<div class="empty">משהו השתבש בתצוגה 🎸<br>נסו לרענן את הדף.</div>'}
 }
 
-/* ---- shared rehearsals: everyone reads rehearsals.json; admin writes it to GitHub ---- */
-const REPO='mozess87/LTBR',RFILE='rehearsals.json',API=`https://api.github.com/repos/${REPO}/contents/${RFILE}`;
-let busy=false,adminMsg='',srcNote='';
-const tok=()=>store.get('ghToken','');
-const b64=s=>{let x='';new TextEncoder().encode(s).forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
-const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
-function ghReq(method,body){return fetch(API+(method==='GET'?'?ref=main&t='+Date.now():''),{method,cache:'no-store',
-  headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
-async function ghRead(){const r=await ghReq('GET');
-  if(r.status===404)return {list:[],sha:undefined};
-  if(!r.ok)throw new Error(r.status===401?'הטוקן לא תקין או שפג תוקפו':'שגיאת GitHub '+r.status);
-  const j=await r.json();let list=[];try{list=JSON.parse(unb64(j.content))}catch(e){}
-  return {list:cleanR(list),sha:j.sha}}
-// load for everyone: same-site file (updates ~1 min after a save). Admin with a token reads GitHub directly (instant).
+/* ---- shared rehearsals: everyone reads rehearsals.json; the admin writes it to GitHub.
+   The GitHub token is stored in the repo (admin-key.json) encrypted with the admin password,
+   so any browser can unlock it with the password alone. ---- */
+const REPO='mozess87/LTBR',RFILE='rehearsals.json',KFILE='admin-key.json';
+const API=f=>`https://api.github.com/repos/${REPO}/contents/${f}`;
+var clearForm=false;
+let busy=false,adminMsg='',srcNote='',keyState='unknown',keyObj=null;
+const ss={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+const tok=()=>ss.get('ghTok')||store.get('ghToken','');
+function setTok(t,remember){ss.set('ghTok',t);store.set('ghToken',remember?t:'')}
+function logout(){ss.set('ghTok','');store.set('ghToken','');adminMsg='';keyState='unknown';openAdmin()}
+const te=new TextEncoder(),td=new TextDecoder();
+const toB=u=>{let x='';new Uint8Array(u).forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
+const fromB=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
+// password -> AES key (PBKDF2, 600k rounds: slow to guess, ~0.5s once per login)
+async function kdf(pw,salt,iter){const base=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function lockTok(t,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),iter=600000;
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await kdf(pw,salt,iter),te.encode(t));
+  return {v:1,alg:'PBKDF2-SHA256/AES-256-GCM',iter,salt:toB(salt),iv:toB(iv),data:toB(data)}}
+async function unlockTok(o,pw){return td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB(o.iv)},await kdf(pw,fromB(o.salt),o.iter),fromB(o.data)))}
+
+function ghReq(f,method,body,t=tok()){const h={Accept:'application/vnd.github+json'};if(t)h.Authorization='Bearer '+t;
+  return fetch(API(f)+(method==='GET'?'?ref=main&t='+Date.now():''),{method,cache:'no-store',headers:h,body:body?JSON.stringify(body):undefined})}
+const ghErr=s=>s===401?'הטוקן לא תקין או שפג תוקפו':s===403||s===404?'לטוקן אין הרשאת כתיבה לריפו':'שגיאת GitHub '+s;
+async function ghRead(f,t){const r=await ghReq(f,'GET',null,t);
+  if(r.status===404)return {text:null,sha:undefined};
+  if(!r.ok)throw new Error(ghErr(r.status));
+  const j=await r.json();return {text:td.decode(fromB(j.content)),sha:j.sha}}
+async function ghWrite(f,text,sha,msg,t){return ghReq(f,'PUT',{message:msg,content:toB(te.encode(text)),sha,branch:'main'},t)}
+const parseR=t=>{try{return cleanR(JSON.parse(t||'[]'))}catch(e){return []}};
+
+// everyone: same-site file (updates ~1 min after a save). Logged-in admin reads GitHub directly (instant).
 async function loadR(){
   try{
-    if(admin&&tok()){rehearsals=(await ghRead()).list}
+    if(admin&&tok())rehearsals=parseR((await ghRead(RFILE)).text);
     else{const r=await fetch(RFILE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;rehearsals=cleanR(await r.json())}
     srcNote='';
-  }catch(e){srcNote=(admin&&tok()&&e&&e.message)?'✗ '+e.message+' – אפשר להחליף טוקן למטה':'לא הצלחנו לטעון את רשימת החזרות העדכנית. נסו לרענן.'}
+  }catch(e){srcNote=(admin&&tok()&&e&&e.message)?'✗ '+e.message+' – אפשר להתנתק ולהגדיר מחדש למטה':'לא הצלחנו לטעון את רשימת החזרות העדכנית. נסו לרענן.'}
   render()}
 // apply a change on top of the latest file and commit it; retry if someone saved in between
 async function saveR(change,msg){
   for(let i=0;i<3;i++){
-    const {list,sha}=await ghRead();const next=change(list);
-    const r=await ghReq('PUT',{message:msg,content:b64(JSON.stringify(next,null,1)+'\n'),sha,branch:'main'});
+    const {text,sha}=await ghRead(RFILE);const next=change(parseR(text));
+    const r=await ghWrite(RFILE,JSON.stringify(next,null,1)+'\n',sha,msg);
     if(r.ok){rehearsals=next;return}
-    if(r.status!==409&&r.status!==422)throw new Error(r.status===401?'הטוקן לא תקין או שפג תוקפו':r.status===403||r.status===404?'לטוקן אין הרשאת כתיבה לריפו':'שגיאת GitHub '+r.status);
+    if(r.status!==409&&r.status!==422)throw new Error(ghErr(r.status));
   }
   throw new Error('מישהו שמר במקביל – נסו שוב')}
-async function run(fn,okMsg){if(busy)return;busy=true;adminMsg='⏳ שומר…';render();
-  try{await fn();adminMsg='✓ '+okMsg+' – יופיע אצל כולם תוך כדקה'}catch(e){adminMsg='✗ '+(e&&e.message||'השמירה נכשלה')}
+async function run(fn,okMsg){if(busy)return;busy=true;adminMsg='⏳ רגע…';render();
+  try{const m=await fn();adminMsg='✓ '+(m||okMsg)}catch(e){adminMsg='✗ '+(e&&e.message||'הפעולה נכשלה')}
   busy=false;render()}
 
+// is there a locked key in the repo? (read via GitHub so it's fresh right after setup)
+async function fetchKey(){
+  try{const {text}=await ghRead(KFILE,'');keyObj=text?JSON.parse(text):null}
+  catch(e){try{const r=await fetch(KFILE+'?t='+Date.now(),{cache:'no-store'});keyObj=r.ok?await r.json():null}catch(_){keyObj=null}}
+  keyState=keyObj?'present':'none'}
+async function openAdmin(){render();if(tok()){loadR();return}await fetchKey();render()}
+
+function login(){const pw=$('#a_pw').value,rem=$('#a_rem').checked;if(!pw)return;
+  run(async()=>{let t;try{t=await unlockTok(keyObj,pw)}catch(e){throw new Error('סיסמה שגויה')}
+    setTok(t,rem);await loadR();return 'מחובר/ת'})}
+function setup(){
+  const t=($('#a_tok')&&$('#a_tok').value||'').trim()||tok(),pw=$('#a_pw').value,pw2=$('#a_pw2').value,rem=$('#a_rem').checked;
+  if(!t){adminMsg='✗ חסר טוקן';render();return}
+  if(pw.length<10){adminMsg='✗ סיסמה של 10 תווים לפחות (משפט קצר עובד מצוין)';render();return}
+  if(pw!==pw2){adminMsg='✗ הסיסמאות לא זהות';render();return}
+  run(async()=>{
+    const {sha}=await ghRead(KFILE,t);                       // also checks the token can read the repo
+    const r=await ghWrite(KFILE,JSON.stringify(await lockTok(t,pw),null,1)+'\n',sha,'Update admin key (encrypted)',t);
+    if(!r.ok)throw new Error(ghErr(r.status));               // ...and write to it
+    setTok(t,rem);keyState='present';await loadR();return 'נשמר. מעכשיו מספיקה הסיסמה בכל דפדפן'})}
+
 function adminPanel(){
-  if(!tok())return `<div class="card"><b>חיבור לשמירה</b>
-   <div class="mute" style="margin:6px 0">כדי שחזרות שתקבע/י יופיעו אצל כולם, הדף שומר אותן בריפו ב-GitHub. צריך פעם אחת טוקן מסוג fine-grained עם הרשאת Contents: Read and write לריפו ${REPO} בלבד. הטוקן נשמר רק בדפדפן הזה.</div>
-   <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">יצירת טוקן ב-GitHub ↗</a>
-   <label>טוקן</label><input id="a_tok" type="password" autocomplete="off" dir="ltr" placeholder="github_pat_…">
-   <div style="margin-top:10px"><button class="btn" onclick="setTok()">שמירה</button></div></div>`;
+  const msg=adminMsg?`<div style="margin-top:8px;font-weight:600">${esc(adminMsg)}</div>`:'';
+  const rem=`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="a_rem" style="width:auto"> לזכור אותי במכשיר הזה</label>`;
+  if(!tok()&&keyState==='unknown')return `<div class="card mute">⏳ בודק…</div>`;
+  if(!tok()&&keyState==='present')return `<div class="card"><b>כניסת מנהל</b>
+   <label>סיסמה</label><input id="a_pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+   ${rem}<div style="margin-top:10px"><button class="btn" onclick="login()" ${busy?'disabled':''}>כניסה</button></div>${msg}
+   <div class="mute" style="margin-top:8px"><button class="link" onclick="keyState='setup';adminMsg='';render()">שכחתי סיסמה / הגדרה מחדש</button></div></div>`;
+  if(!tok()||keyState==='setup'){const have=!!tok();return `<div class="card"><b>${have?'החלפת סיסמה':'הגדרה ראשונית'}</b>
+   <div class="mute" style="margin:6px 0">${have?'בחר/י סיסמה חדשה. הטוקן הנוכחי יינעל בה מחדש.':`פעם אחת בלבד: טוקן GitHub מסוג fine-grained עם הרשאת Contents: Read and write לריפו ${REPO} בלבד, וסיסמה. הטוקן נשמר בריפו כשהוא נעול בסיסמה, ומאז בכל דפדפן מספיקה הסיסמה.`}</div>
+   ${have?'':`<a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">יצירת טוקן ב-GitHub ↗</a>
+   <label>טוקן</label><input id="a_tok" type="password" autocomplete="off" dir="ltr" placeholder="github_pat_…">`}
+   <label>סיסמה (10 תווים לפחות)</label><input id="a_pw" type="password" autocomplete="new-password">
+   <label>שוב</label><input id="a_pw2" type="password" autocomplete="new-password">
+   ${rem}<div style="margin-top:10px;display:flex;gap:8px"><button class="btn" onclick="setup()" ${busy?'disabled':''}>שמירה</button>
+   ${keyObj||have?`<button class="btn alt" onclick="keyState=keyObj?'present':'none';adminMsg='';render()">ביטול</button>`:''}</div>${msg}</div>`}
   const d=new Date();d.setDate(d.getDate()+1);
   return `<div class="card"><b>חזרה חדשה</b>
    <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${ymd(d)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
@@ -199,23 +255,20 @@ function adminPanel(){
    <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}"> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
    <label>הערה</label><input id="a_n" placeholder="אופציונלי">
    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>
-   <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button></div>
-   ${adminMsg?`<div style="margin-top:8px;font-weight:600">${esc(adminMsg)}</div>`:''}
-   <div class="mute" style="margin-top:8px"><button class="link" onclick="setTok(true)">החלפת טוקן</button></div></div>`}
-function setTok(clear){if(clear){store.set('ghToken','');adminMsg=''}else{const v=($('#a_tok').value||'').trim();if(!v)return;store.set('ghToken',v);adminMsg=''}
-  loadR()}
+   <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button></div>${msg}
+   <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`}
 function addR(){
   const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
   const rec={id:'r'+Date.now(),date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()};
-  run(()=>saveR(l=>[...l,rec],`Add rehearsal ${date} ${time}`),'החזרה נשמרה')}
+  run(async()=>{await saveR(l=>[...l,rec],`Add rehearsal ${date} ${time}`);clearForm=true},'החזרה נשמרה – תופיע אצל כולם תוך כדקה')}
 function delR(id){const r=rehearsals.find(x=>x.id===id);if(!r||!confirm(`למחוק את החזרה ב-${fmtDate(r.date)}?`))return;
-  run(()=>saveR(l=>l.filter(x=>x.id!==id),`Remove rehearsal ${r.date}`),'החזרה נמחקה')}
+  run(()=>saveR(l=>l.filter(x=>x.id!==id),`Remove rehearsal ${r.date}`),'החזרה נמחקה – תתעדכן אצל כולם תוך כדקה')}
 function waText(){
   return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
 function copyWA(){const t=waText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
 $('#adm').onclick=()=>{admin=!admin;adminMsg='';
   $('#adm').classList.toggle('on',admin);$('#adm').textContent=admin?'✓ יציאה מניהול':'🔧 ניהול חזרות';
-  tab='rh';render();loadR()};
+  tab='rh';if(admin)openAdmin();else{render();loadR()}};
 function chkAdmin(){if(/admin/.test(location.hash+location.search)||store.get('isAdmin',false)){store.set('isAdmin',true);$('#adm').hidden=false}}
 chkAdmin();addEventListener('hashchange',chkAdmin);
 render();loadR();
