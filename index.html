@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>נשף רוק – סט ליסט</title>
+<style>
+:root{--bg:#14110f;--card:#1f1a17;--card2:#2a231f;--ink:#f4ece4;--mute:#a89a8c;--line:#3a312b;--red:#e5484d;--gold:#f0b44c;--ac:#ea9999;--ok:#5fc78a}
+@media (prefers-color-scheme:light){:root:not([data-t=dark]){--bg:#f7f1ea;--card:#fff;--card2:#f1e8dd;--ink:#201a16;--mute:#7a6b5e;--line:#e2d6c8;--red:#c8323a;--gold:#b9770e;--ac:#c9605f;--ok:#1f8a54}}
+:root[data-t=light]{--bg:#f7f1ea;--card:#fff;--card2:#f1e8dd;--ink:#201a16;--mute:#7a6b5e;--line:#e2d6c8;--red:#c8323a;--gold:#b9770e;--ac:#c9605f;--ok:#1f8a54}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Heebo","Segoe UI",system-ui,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+header{padding:28px 16px 18px;text-align:center;background:linear-gradient(180deg,#3a1215,#14110f);color:#fff}
+header h1{margin:0;font-size:30px;letter-spacing:.5px}
+header p{margin:4px 0 0;color:#f0d8c8}
+.tabs{display:flex;gap:6px;margin:14px 0;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.chip:hover{border-color:var(--gold)}
+.hello{font-size:22px;font-weight:700;margin:4px 0}
+.mute{color:var(--mute);font-size:14px}
+.song{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.num{min-width:38px;height:38px;border-radius:10px;background:var(--card2);display:grid;place-items:center;font-weight:700;color:var(--gold)}
+.song.ac .num{background:var(--ac);color:#2b1212}
+.song h3{margin:0;font-size:17px;direction:ltr;text-align:right}
+.role{display:inline-block;margin:4px 0 0 6px;padding:2px 10px;border-radius:999px;background:rgba(229,72,77,.15);color:var(--red);font-size:14px;font-weight:600}
+.badge{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--ac);color:#2b1212;margin-inline-start:6px}
+.lineup{display:none;margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:15px}
+.open .lineup{display:block}
+.lineup div{display:flex;justify-content:space-between;padding:2px 0}
+.lineup .me{color:var(--gold);font-weight:700}
+.rh{border-inline-start:4px solid var(--red)}
+.rh.past{opacity:.5}
+.rh .when{font-weight:700;font-size:18px}
+.rh .need{color:var(--ok);font-weight:600;font-size:14px}
+.tag{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--card2);margin-inline-end:4px;direction:ltr;display:inline-block}
+.empty{text-align:center;color:var(--mute);padding:24px}
+footer{text-align:center;padding:24px;color:var(--mute);font-size:13px}
+footer button{background:none;border:none;color:var(--mute);cursor:pointer;font:inherit;text-decoration:underline}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{padding:10px 16px;border-radius:10px;border:0;background:var(--red);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.alt{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+.songs{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto;padding:4px}
+.songs label{margin:0;display:inline-flex;gap:4px;align-items:center;font-size:13px;color:var(--ink);background:var(--card2);padding:3px 8px;border-radius:8px;width:auto;direction:ltr}
+.songs input{width:auto}
+.top{display:flex;justify-content:space-between;align-items:center}
+.theme{background:none;border:1px solid var(--line);color:var(--mute);border-radius:8px;cursor:pointer;padding:2px 8px}
+.link{color:var(--gold);cursor:pointer;background:none;border:0;font:inherit;text-decoration:underline;padding:0}
+@media print{.tabs,footer,.theme{display:none}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<header><h1>נשף רוק</h1><p><span dir="ltr">Let There Be Rock</span> · 11.2.2027</p></header>
+<div class="wrap">
+  <div class="top"><span class="mute" id="who"></span><button class="theme" id="theme" title="ערכת נושא">◐</button></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="app"></div>
+  <footer><button id="adm">ניהול חזרות</button></footer>
+</div>
+
+<script id="rehearsals" type="application/json">[]</script>
+<script>
+const SONGS=[{"n": 1, "t": "Piece of my heart", "ac": false, "r": [["שירה", ["מיכל"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["אוריה"]]]}, {"n": 2, "t": "Purple haze", "ac": false, "r": [["שירה", ["משה"]], ["גיטרה 1", ["דורון"]], ["בס", ["ארנון"]], ["תופים", ["אוריה"]]]}, {"n": 3, "t": "You really got me", "ac": false, "r": [["שירה", ["רונן"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["פסנתר", ["נרי"]], ["תופים", ["אוריה"]]]}, {"n": 4, "t": "Sultans of swing", "ac": false, "r": [["שירה", ["יואב"]], ["גיטרה 1", ["יואב"]], ["גיטרה 2", ["רונן"]], ["בס", ["ארנון"]], ["תופים", ["אוריה"]]]}, {"n": 5, "t": "Losing my religion", "ac": false, "r": [["שירה", ["רונן"]], ["גיטרה 1", ["יואב"]], ["מנדולינה", ["רונן"]], ["קלידים", ["נרי"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 6, "t": "Go your own way", "ac": false, "r": [["שירה", ["אורלי"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["משה"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 7, "t": "Hey", "ac": false, "r": [["שירה", ["עינת פרנקל"]], ["גיטרה 1", ["משה"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 8, "t": "Come as you are", "ac": false, "r": [["שירה", ["משה"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 9, "t": "Just", "ac": false, "r": [["שירה", ["שרון"]], ["גיטרה אקוסטית", ["משה"]], ["גיטרה חשמלית", ["ארנון"]], ["בס", ["רונן"]], ["תופים", ["בועז"]]]}, {"n": 10, "t": "Rock n roll", "ac": false, "r": [["שירה", ["משה"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["דורון"]], ["בס", ["איל צרפתי"]], ["קלידים", ["נרי"]], ["תופים", ["בועז"]]]}, {"n": 11, "t": "Layla", "ac": true, "r": [["שירה", ["איל צרפתי"]], ["גיטרה 1", ["יואב"]], ["גיטרה 2", ["רונן"]], ["פסנתר", ["נרי"]], ["בס", ["ארנון"]], ["תופים", ["איזמרלי"]]]}, {"n": 12, "t": "Wild horses", "ac": true, "r": [["שירה", ["מורן"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["חשמלית", ["דורון"]], ["בס", ["ארנון"]], ["תופים", ["איזמרלי"]], ["קשתות", ["צילי", "שחר"]]]}, {"n": 13, "t": "Crazy little thing called love", "ac": true, "r": [["שירה", ["איל צרפתי"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["איזמרלי"]]]}, {"n": 14, "t": "Killing in the name of", "ac": true, "r": [["שירה", ["חן אריאלי"]], ["גיטרה 1", ["נוי צרפתי"]], ["גיטרה 2", ["יואב"]], ["גיטרה 3", ["רונן"]], ["בס", ["ארנון"]], ["תופים", ["איזמרלי"]]]}, {"n": 15, "t": "Moonage daydream", "ac": false, "r": [["שירה", ["אמילי"]], ["גיטרה אקוסטית", ["יואב"]], ["גיטרה חשמלית", ["רונן"]], ["סקסופון", ["שטילרמן ג'וניור"]], ["קלידים", ["נרי"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 16, "t": "Sweet child o' mine", "ac": false, "r": [["שירה", ["אורי ויטמן"]], ["גיטרה 1", ["יואב"]], ["גיטרה 2", ["הילל"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 17, "t": "Black hole sun", "ac": false, "r": [["שירה", ["אמילי"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["אוריה"]]]}, {"n": 18, "t": "Would?", "ac": false, "r": [["שירה", ["רונן"]], ["גיטרה 1", ["רונן"]], ["בס", ["ארנון"]], ["תופים", ["אוריה"]]]}, {"n": 19, "t": "Happiest days", "ac": false, "r": [["שירה 1", ["מורגן"]], ["שירה 2", ["איל צרפתי"]], ["מקהלת ילדים", ["ילדי הקיבוץ"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 20, "t": "Another brick in the wall", "ac": false, "r": [["שירה", ["איל צרפתי"]], ["מקהלת ילדים", ["ילדי הקיבוץ"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 21, "t": "Black night", "ac": false, "r": [["שירה", ["משה"]], ["גיטרה 1", ["עידן"]], ["גיטרה 2", ["הילל"]], ["בס", ["ארנון"]], ["תופים", ["בועז"]]]}, {"n": 22, "t": "Enter sandman", "ac": false, "r": [["שירה", ["רונן"]], ["גיטרה 1", ["עידן"]], ["גיטרה 2", ["רונן"]], ["בס", ["נוי צרפתי"]], ["תופים", ["בועז"]]]}, {"n": 23, "t": "Black", "ac": false, "r": [["שירה", ["רונן"]], ["גיטרה 1", ["רונן"]], ["גיטרה 2", ["יואב"]], ["בס", ["ארנון"]], ["קלידים", ["שחר ויטמן"]], ["תופים", ["בועז"]]]}];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const PUBLISHED=JSON.parse($('#rehearsals').textContent||'[]');
+let admin=false, rehearsals=PUBLISHED.slice(), me=null, tab='set';
+
+// people index
+const people={};
+SONGS.forEach(s=>s.r.forEach(([role,names])=>names.forEach(n=>{(people[n]=people[n]||[]).push({s,role})})));
+const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'he'));
+
+// filter: optional #p=name preset (not required), remembered
+(function(){const m=decodeURIComponent(location.hash).match(/p=(.+)/);
+  me=(m&&people[m[1]])?m[1]:store.get('me',null); if(me&&!people[me])me=null;
+  const t=store.get('theme',null); if(t)document.documentElement.dataset.t=t;})();
+$('#theme').onclick=()=>{const cur=document.documentElement.dataset.t||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark');const n=cur==='dark'?'light':'dark';document.documentElement.dataset.t=n;store.set('theme',n)};
+
+function mySongs(){const m={};(people[me]||[]).forEach(x=>{(m[x.s.n]=m[x.s.n]||{s:x.s,roles:[]}).roles.push(x.role)});return Object.values(m).sort((a,b)=>a.s.n-b.s.n)}
+function lineupHtml(s){return '<div class="lineup">'+s.r.map(([role,ns])=>`<div class="${ns.includes(me)?'me':''}"><span>${esc(role)}</span><span>${ns.length?esc(ns.join(', ')):'<i class="mute">טרם נקבע</i>'}</span></div>`).join('')+'</div>'}
+function songCard(s,roles){return `<div class="card song ${s.ac?'ac':''}" onclick="this.classList.toggle('open')"><div class="num">${s.n}</div><div style="flex:1"><h3>${esc(s.t)}${s.ac?'<span class="badge">אקוסטי</span>':''}</h3>${roles?roles.map(r=>`<span class="role">${esc(r)}</span>`).join(''):''}${lineupHtml(s)}</div></div>`}
+
+function fmtDate(d){const dt=new Date(d+'T00:00');return dt.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'})}
+function rhCard(r){
+  const mine=me?mySongs().map(x=>x.s.n):[];
+  const needed=!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
+  const today=new Date().toISOString().slice(0,10);
+  const past=r.date<today;
+  const sg=r.songs&&r.songs.length?r.songs.map(n=>`<span class="tag">${n}. ${esc(SONGS.find(s=>s.n==n).t)}</span>`).join(''):'<span class="tag">כל הסט</span>';
+  return `<div class="card rh ${past?'past':''}"><div class="when">${fmtDate(r.date)} · ${esc(r.time)}</div>
+   <div class="mute">${esc(r.place||'')}</div><div style="margin:6px 0">${sg}</div>
+   ${r.note?`<div>${esc(r.note)}</div>`:''}
+   ${me&&!past?(needed?`<div class="need">✓ ${esc(me)} נדרש/ת</div>`:`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
+   ${admin?`<button class="link" onclick="delR('${r.id}')">מחיקה</button>`:''}</div>`}
+
+const VIEWS={
+  set(){
+    const f=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select id="flt" onchange="setMe(this.value||null)"><option value="">כולם – הסט המלא</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)} (${new Set(people[n].map(x=>x.s.n)).size})</option>`).join('')}</select></div>`;
+    const list=me?mySongs().map(x=>songCard(x.s,x.roles)):SONGS.map(s=>songCard(s,null));
+    return f+`<div class="mute" style="margin:4px">${me?`${list.length} שירים של ${esc(me)}`:`${SONGS.length} שירים`} · לחץ/י על שיר לראות מי מנגן. אקוסטי בוורוד.</div>`+list.join('')},
+  rh(){const up=upcoming(),past=rehearsals.filter(r=>!up.includes(r)).sort((a,b)=>b.date.localeCompare(a.date));
+    return (admin?adminPanel():'')+(up.length?up.map(rhCard).join(''):'<div class="empty">עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.</div>')+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
+};
+function upcoming(){const t=new Date().toISOString().slice(0,10);return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+function setMe(n){me=n;store.set('me',n);render()}
+function clearF(){setMe(null)}
+function render(){
+  $('#who').textContent=me?('מסנן: '+me):'';
+  const T=[['set','סט ליסט'],['rh','חזרות'+(upcoming().length?` (${upcoming().length})`:'')]];
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+  $('#app').innerHTML=VIEWS[tab]();
+}
+
+/* ---- admin: add rehearsals, export updated page, WhatsApp text ---- */
+function adminPanel(){
+  const d=new Date();d.setDate(d.getDate()+1);
+  return `<div class="card"><b>חזרה חדשה</b>
+   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${d.toISOString().slice(0,10)}"></div><div><label>שעה</label><input type="time" id="a_t" value="20:30"></div></div>
+   <label>מקום</label><input id="a_p" placeholder="מקום החזרה">
+   <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}"> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
+   <label>הערה</label><input id="a_n" placeholder="אופציונלי">
+   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="addR()">הוסף</button>
+   <button class="btn alt" onclick="exportPage()">⬇ הורד דף מעודכן לשליחה</button>
+   <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button></div>
+   <div class="mute" style="margin-top:8px">החזרות נשמרות בדפדפן שלך. כדי שהמשתתפים יראו אותן, הורד/י את הדף המעודכן והפץ/י אותו מחדש.</div></div>`}
+function addR(){
+  const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time)return;
+  rehearsals.push({id:'r'+Date.now(),date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:$('#a_n').value.trim()});
+  store.set('draft',rehearsals);render()}
+function delR(id){rehearsals=rehearsals.filter(r=>r.id!==id);store.set('draft',rehearsals);render()}
+function waText(){
+  return '🎸 *נשף רוק – חזרות*\n\n'+upcoming().map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(n=>SONGS.find(s=>s.n==n).t).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')}
+function copyWA(){const t=waText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
+function exportPage(){
+  const c=document.documentElement.cloneNode(true);
+  c.querySelector('#rehearsals').textContent=JSON.stringify(rehearsals).replace(/</g,'\\u003c');
+  c.querySelector('#app').innerHTML='';c.querySelector('#tabs').innerHTML='';c.querySelector('#who').textContent='';
+  const blob=new Blob(['<!doctype html>\n'+c.outerHTML],{type:'text/html'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='LET_THERE_BE_ROCK.html';a.click()}
+$('#adm').onclick=()=>{
+  if(admin){admin=false;rehearsals=PUBLISHED.slice();tab='rh';render();return}
+  admin=true;const dr=store.get('draft',null);if(dr)rehearsals=dr;tab='rh';render()};
+render();
+</script>
+</body>
+</html>
