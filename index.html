@@ -71,7 +71,7 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
   <div class="top"><span class="mute" id="who"></span><button class="admbtn" id="adm" hidden>🔧 ניהול חזרות</button></div>
   <div class="tabs" id="tabs"></div>
   <div id="app"></div>
-  <footer><div style="opacity:.5;margin-bottom:6px">build 1512</div></footer>
+  <footer><div style="opacity:.5;margin-bottom:6px">build 1513</div></footer>
 </div>
 
 <script id="rehearsals" type="application/json">[]</script>
@@ -85,7 +85,7 @@ const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const today=()=>ymd(new Date());
 // a rehearsal may point at a song that was later removed from the set — never crash, say so
 const songT=n=>{const s=SONGS.find(s=>s.n==n);return s?s.t:`שיר ${n} (הוסר מהסט)`};
-const songTag=n=>SONGS.some(s=>s.n==n)?`<span class="tag">${n}. ${esc(songT(n))}</span>`:`<span class="tag gone" title="השיר הוסר מהסט">${esc(songT(n))}</span>`;
+const songTag=n=>SONGS.some(s=>s.n==n)?`<span class="tag">${esc(songT(n))}</span>`:`<span class="tag gone" title="השיר הוסר מהסט">${esc(songT(n))}</span>`;
 // keep only well-formed rehearsals so bad/old data can't break the page
 const cleanR=a=>(Array.isArray(a)?a:[]).filter(r=>r&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).map((r,i)=>({
   id:String(r.id||('r'+i+'_'+r.date)),date:r.date,time:typeof r.time==='string'?r.time:'',
