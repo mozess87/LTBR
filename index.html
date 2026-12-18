@@ -142,17 +142,17 @@ const VIEWS={
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
     return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+awayList()+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
 };
-/* ---- unavailability: unavailable.json = [{name, from, to, reason}] (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
+/* ---- unavailability: unavailable.json = [{name, from, to}] — no reasons, just unavailable (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
 let unavail=[];
-const cleanU=a=>(Array.isArray(a)?a:[]).filter(u=>u&&typeof u.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(u.from||'')).map(u=>({name:u.name,from:u.from,to:/^\d{4}-\d{2}-\d{2}$/.test(u.to||'')?u.to:u.from,reason:typeof u.reason==='string'?u.reason:''}));
+const cleanU=a=>(Array.isArray(a)?a:[]).filter(u=>u&&typeof u.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(u.from||'')).map(u=>({name:u.name,from:u.from,to:/^\d{4}-\d{2}-\d{2}$/.test(u.to||'')?u.to:u.from}));
 async function loadU(){try{const r=await fetch('unavailable.json?t='+Date.now(),{cache:'no-store'});if(r.ok)unavail=cleanU(await r.json())}catch(e){}}
 const awayOn=(n,d)=>unavail.find(u=>u.name===n&&u.from<=d&&d<=u.to);
 // who plays in this rehearsal (no songs = the whole set)
 function neededFor(r){const sg=r.songs&&r.songs.length?SONGS.filter(s=>r.songs.includes(s.n)):SONGS;return [...new Set(sg.flatMap(s=>s.r.flatMap(x=>x[1])))]}
-const awayTxt=(d,ns)=>ns.map(n=>{const u=awayOn(n,d);return esc(n)+(u&&u.reason?` (${esc(u.reason)})`:'')}).join(', ');
+const awayTxt=(d,ns)=>ns.map(esc).join(', ');
 function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.from.localeCompare(b.from));
   if(!l.length)return '';
-  return `<div class="mute" style="margin:14px 4px 0">לא זמינים</div><div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}${u.reason?` · ${esc(u.reason)}`:''}</div>`).join('')+`</div>`}
+  return `<div class="mute" style="margin:14px 4px 0">לא זמינים</div><div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</div>`).join('')+`</div>`}
 // live warning under the admin form
 function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
   const songs=[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
