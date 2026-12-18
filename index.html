@@ -44,6 +44,7 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .rh.past{opacity:.5}
 .rh .when{font-weight:700;font-size:18px}
 .rh .need{color:var(--ok);font-weight:600;font-size:14px}
+.away{color:var(--gold);font-weight:600;font-size:14px}
 .tag{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--card2);margin-inline-end:4px;direction:ltr;display:inline-block}
 .tag.gone{direction:rtl;text-decoration:line-through;color:var(--mute);opacity:.8}
 .empty{text-align:center;color:var(--mute);padding:24px}
@@ -123,7 +124,8 @@ function rhCard(r){
   const sg=r.songs&&r.songs.length?r.songs.map(songTag).join(''):'<span class="tag">כל הסט</span>';
   return `<div class="card rh ${past?'past':''}"><div class="when">${fmtDate(r.date)} · ${esc(r.time)}</div>
    <div class="mute">${esc(r.place||'')}</div><div style="margin:6px 0">${sg}</div>
-   ${me&&!past?(needed?`<div class="need">✓ ${esc(me)} נדרש/ת</div>`:`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
+   ${me&&!past?(needed?(awayOn(me,r.date)?`<div class="away">✈ ${esc(me)} לא זמין/ה בתאריך הזה</div>`:`<div class="need">✓ ${esc(me)} נדרש/ת</div>`):`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
+   ${(()=>{if(past)return '';const out=neededFor(r).filter(n=>awayOn(n,r.date));return out.length?`<div class="away">⚠ לא זמינים: ${awayTxt(r.date,out)}</div>`:''})()}
    ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button></div>`:''}</div>`}
 
 const VIEWS={
@@ -138,8 +140,23 @@ const VIEWS={
     const rel=r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
     const all=upcoming(),up=all.filter(rel),past=rehearsals.filter(r=>!all.includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
-    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
+    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+awayList()+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
 };
+/* ---- unavailability: unavailable.json = [{name, from, to, reason}] (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
+let unavail=[];
+const cleanU=a=>(Array.isArray(a)?a:[]).filter(u=>u&&typeof u.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(u.from||'')).map(u=>({name:u.name,from:u.from,to:/^\d{4}-\d{2}-\d{2}$/.test(u.to||'')?u.to:u.from,reason:typeof u.reason==='string'?u.reason:''}));
+async function loadU(){try{const r=await fetch('unavailable.json?t='+Date.now(),{cache:'no-store'});if(r.ok)unavail=cleanU(await r.json())}catch(e){}}
+const awayOn=(n,d)=>unavail.find(u=>u.name===n&&u.from<=d&&d<=u.to);
+// who plays in this rehearsal (no songs = the whole set)
+function neededFor(r){const sg=r.songs&&r.songs.length?SONGS.filter(s=>r.songs.includes(s.n)):SONGS;return [...new Set(sg.flatMap(s=>s.r.flatMap(x=>x[1])))]}
+const awayTxt=(d,ns)=>ns.map(n=>{const u=awayOn(n,d);return esc(n)+(u&&u.reason?` (${esc(u.reason)})`:'')}).join(', ');
+function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.from.localeCompare(b.from));
+  if(!l.length)return '';
+  return `<div class="mute" style="margin:14px 4px 0">לא זמינים</div><div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}${u.reason?` · ${esc(u.reason)}`:''}</div>`).join('')+`</div>`}
+// live warning under the admin form
+function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
+  const songs=[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
+  el.innerHTML=out.length?`⚠ לא זמינים בתאריך הזה: ${awayTxt(d,out)}`:''}
 function upcoming(){const t=today();return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 function setMe(n){me=n;store.set('me',n);render()}
 function clearF(){setMe(null)}
@@ -197,7 +214,8 @@ async function loadR(){
     else{const r=await fetch(RFILE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;rehearsals=cleanR(await r.json())}
     srcNote='';
   }catch(e){srcNote=(admin&&tok()&&e&&e.message)?'✗ '+e.message+' – אפשר להתנתק ולהגדיר מחדש למטה':'לא הצלחנו לטעון את רשימת החזרות העדכנית. נסו לרענן.'}
-  render()}
+  await loadU();
+  render();updAway()}
 // apply a change on top of the latest file and commit it; retry if someone saved in between
 async function saveR(change,msg){
   for(let i=0;i<3;i++){
@@ -252,10 +270,11 @@ function adminPanel(){
   const ed=editId?rehearsals.find(x=>x.id===editId):null;if(editId&&!ed)editId=null;
   const v=ed||{date:ymd(d),time:'20:30',place:'',songs:[]},vs=v.songs||[];
   return `<div class="card" id="rhForm"><b>${ed?'עריכת חזרה':'חזרה חדשה'}</b>
-   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${esc(v.date)}"></div><div><label>שעה</label><input type="time" id="a_t" value="${esc(v.time)}"></div></div>
+   <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${esc(v.date)}" oninput="updAway()"></div><div><label>שעה</label><input type="time" id="a_t" value="${esc(v.time)}"></div></div>
    <label>מקום</label><input id="a_p" placeholder="מקום החזרה" list="placeList" autocomplete="off" value="${esc(v.place||'')}">
    <datalist id="placeList">${knownPlaces().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-   <label>שירים (ריק = כל הסט)</label><div class="songs">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}" ${vs.includes(s.n)?'checked':''}> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
+   <label>שירים (ריק = כל הסט)</label><div class="songs" onchange="updAway()">${SONGS.map(s=>`<label><input type="checkbox" value="${s.n}" ${vs.includes(s.n)?'checked':''}> ${s.n}. ${esc(s.t)}</label>`).join('')}</div>
+   <div class="away" id="a_away" style="margin-top:8px"></div>
    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${ed?`<button class="btn" onclick="addR()" ${busy?'disabled':''}>שמירת שינויים</button>
    <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>
    <button class="btn alt" onclick="copyWA()">העתק הודעת וואטסאפ</button>`}</div>${msg}
