@@ -140,13 +140,13 @@ const VIEWS={
     const list=me?mySongs().map(x=>songCard(x.s,x.roles)):SONGS.map((s,i)=>(s.enc&&!(SONGS[i-1]||{}).enc?'<div class="encsep">🔥 הדרן 🔥</div>':'')+songCard(s,null));
     const mine=me?mySongs().map(x=>x.s.n):null;
     const up=upcoming().filter(r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n)));const rh=up.length?`<div class="mute" style="margin:4px">חזרות קרובות</div>`+up.slice(0,3).map(rhCard).join('')+(up.length>3?`<button class="link" onclick="tab='rh';render()">כל החזרות (${up.length})</button>`:''):'';
-    return rh+f+(me?`<div class="mute" style="margin:4px">${list.length} שירים של ${esc(me)}</div>`:'')+list.join('')},
+    return rh+f+subBox()+(me?`<div class="mute" style="margin:4px">${list.length} שירים של ${esc(me)}</div>`:'')+list.join('')},
   rh(){
     const mine=me?mySongs().map(x=>x.s.n):null;
     const rel=r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
     const all=upcoming(),up=all.filter(rel),past=rehearsals.filter(r=>!all.includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
-    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+awayList()+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
+    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+subBox()+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+awayList()+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
 };
 /* ---- unavailability: unavailable.json = [{name, from, to}] — no reasons, just unavailable (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
 let unavail=[];
@@ -163,6 +163,30 @@ function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.f
 function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
   const songs=[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
   el.innerHTML=out.length?`⚠ לא זמינים בתאריך הזה: ${awayTxt(d,out)}`:''}
+/* ---- reminders: performers subscribe (name + email) -> Google Apps Script in the manager's account (reminders/Code.gs)
+   sends a confirmation mail, then calendar invites + a day-before email. Emails are never stored in this repo. ---- */
+const REMIND_URL='';   // the Apps Script web-app URL (…/exec). Empty = the button is hidden.
+let subOpen=false,subMsg='',subBusy=false;
+function subBox(){
+  if(!REMIND_URL)return '';
+  const done=store.get('subbed',null);
+  if(!subOpen)return `<div style="margin:4px 0 10px"><button class="chip" onclick="subOpen=true;subMsg='';render()">🔔 ${done?'רשום/ה לתזכורות ✓ – שינוי':'קבלת תזכורות לחזרות (יומן + מייל)'}</button></div>`;
+  return `<div class="card"><b>🔔 תזכורות לחזרות</b>
+   <div class="mute" style="margin:6px 0">זימון ליומן לכל חזרה שבה את/ה נדרש/ת (מתעדכן אוטומטית אם משהו משתנה) ומייל תזכורת יום לפני. אחרי השליחה יגיע מייל אישור – צריך ללחוץ עליו.</div>
+   <label>שם</label><select id="s_n"><option value="">בחר/י…</option>${names.map(n=>`<option value="${esc(n)}" ${n===(done&&done.name||me)?'selected':''}>${esc(n)}</option>`).join('')}</select>
+   <label>מייל</label><input id="s_e" type="email" dir="ltr" autocomplete="email" inputmode="email" placeholder="name@gmail.com" value="${esc(done&&done.email||'')}" onkeydown="if(event.key==='Enter')subscribe()">
+   <div style="margin-top:10px;display:flex;gap:8px"><button class="btn" onclick="subscribe()" ${subBusy?'disabled':''}>הרשמה</button><button class="btn alt" onclick="subOpen=false;subMsg='';clearSub=true;render()">סגירה</button></div>
+   ${subMsg?`<div style="margin-top:8px;font-weight:600">${esc(subMsg)}</div>`:''}</div>`}
+var clearSub=false;
+async function subscribe(){if(subBusy)return;
+  const name=$('#s_n').value,email=$('#s_e').value.trim();
+  if(!name){subMsg='✗ בחר/י שם';render();return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){subMsg='✗ כתובת המייל לא תקינה';render();return}
+  subBusy=true;subMsg='⏳ שולח…';render();
+  try{const r=await fetch(REMIND_URL,{method:'POST',body:new URLSearchParams({a:'sub',name,email})});const j=await r.json();
+    subMsg=(j.ok?'✓ ':'✗ ')+j.msg;if(j.ok)store.set('subbed',{name,email})}
+  catch(e){subMsg='✗ לא הצלחנו לשלוח – בדקו את החיבור ונסו שוב'}
+  subBusy=false;render()}
 function upcoming(){const t=today();return rehearsals.filter(r=>r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 function setMe(n){me=n;store.set('me',n);render()}
 function clearF(){setMe(null)}
@@ -173,8 +197,9 @@ function render(){
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
   // keep what the admin typed across redraws (e.g. after an error); cleared only after a successful add
   const keep={},ks=[...document.querySelectorAll('#app .songs input:checked')].map(x=>x.value);
-  document.querySelectorAll('#app [id^="a_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
-  if(window.clearForm){clearForm=false;for(const k in keep)delete keep[k];ks.length=0}
+  document.querySelectorAll('#app [id^="a_"],#app [id^="s_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
+  if(window.clearForm){clearForm=false;for(const k in keep)if(k.startsWith('a_'))delete keep[k];ks.length=0}
+  if(window.clearSub){clearSub=false;for(const k in keep)if(k.startsWith('s_'))delete keep[k]}
   try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)();
     for(const k in keep){const e=document.getElementById(k);if(e){if(e.type==='checkbox')e.checked=keep[k];else e.value=keep[k]}}
     ks.forEach(v=>{const e=document.querySelector(`#app .songs input[value="${v}"]`);if(e)e.checked=true})}
