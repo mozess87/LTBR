@@ -47,6 +47,7 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .rh .when{font-weight:700;font-size:18px}
 .rh .need{color:var(--ok);font-weight:600;font-size:14px}
 .away{color:var(--gold);font-weight:600;font-size:14px}
+.sendto{font-size:13px;margin-top:4px}
 .rh .note{font-size:14px;margin:4px 0;white-space:pre-wrap}
 pre.wa{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:220px;overflow:auto}
 a.btn{text-decoration:none;display:inline-block}
@@ -132,7 +133,7 @@ function rhCard(r){
    ${r.note?`<div class="note">📝 ${esc(r.note)}</div>`:''}
    ${me&&!past?(needed?(awayOn(me,r.date)?`<div class="away">✈ ${esc(me)} לא זמין/ה בתאריך הזה</div>`:`<div class="need">✓ ${esc(me)} נדרש/ת</div>`):`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
    ${(()=>{if(past)return '';const out=neededFor(r).filter(n=>awayOn(n,r.date));return out.length?`<div class="away">⚠ לא זמינים: ${awayTxt(r.date,out)}</div>`:''})()}
-   ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button>${past?'':`<button class="link" onclick="remindWA('${r.id}')">📲 תזכורת בוואטסאפ</button>`}</div>`:''}</div>`}
+   ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button>${past?'':`<button class="link" onclick="remindWA('${r.id}')">📲 תזכורת בוואטסאפ</button>`}</div>${past?'':`<div class="mute sendto">לשלוח ל: ${sendTo([r])}</div>`}`:''}</div>`}
 
 const VIEWS={
   set(){
@@ -310,6 +311,7 @@ function adminPanel(){
    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${ed?`<button class="btn" onclick="addR()" ${busy?'disabled':''}>שמירת שינויים</button>
    <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>`}</div>${msg}
    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><b>הודעת וואטסאפ – כל החזרות הקרובות</b>
+   <div class="mute sendto">לשלוח ל: ${sendTo(upcoming())}</div>
    <pre class="wa" dir="rtl">${esc(waText())}</pre>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()">העתקה</button><a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText())}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a></div></div>
    <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`}
@@ -344,6 +346,9 @@ function remindText(id){const r=rehearsals.find(x=>x.id===id);if(!r)return '';
     (r.note?`\n📝 ${r.note}`:'')+
     `\n\n👥 ${inn.join(', ')}`+(out.length?`\n✈ לא זמינים: ${out.join(', ')}`:'')+
     `\n\n🔗 ${location.origin+location.pathname}`}
+// who should get a message about these rehearsals (players, minus who's away on that date)
+function sendTo(rs){const set=new Set();rs.forEach(r=>neededFor(r).forEach(n=>{if(!awayOn(n,r.date))set.add(n)}));
+  return set.size?[...set].sort((a,b)=>a.localeCompare(b,'he')).map(esc).join(', '):'אין חזרות קרובות'}
 function remindWA(id){const t=remindText(id);if(t)window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener')}
 function copyWA(id){const t=waText(id);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
 $('#adm').onclick=()=>{admin=!admin;adminMsg='';
