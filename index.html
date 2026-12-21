@@ -66,6 +66,7 @@ label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
 .songs{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto;padding:4px}
 .songs label{margin:0;display:inline-flex;gap:4px;align-items:center;font-size:13px;color:var(--ink);background:var(--card2);padding:3px 8px;border-radius:8px;width:auto;direction:ltr}
 .songs input{width:auto}
+.wapick label{direction:rtl}
 .top{display:flex;justify-content:space-between;align-items:center}
 .theme{position:absolute;top:10px;inset-inline-end:12px;background:var(--hsub);border:1px solid var(--hline);color:var(--hink);border-radius:999px;cursor:pointer;padding:5px 12px;font:inherit;font-size:14px}
 .link{color:var(--gold);cursor:pointer;background:none;border:0;font:inherit;text-decoration:underline;padding:0}
@@ -162,7 +163,7 @@ function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.f
   return `<div class="mute" style="margin:14px 4px 0">לא זמינים</div><div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</div>`).join('')+`</div>`}
 // live warning under the admin form
 function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
-  const songs=[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
+  const songs=[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
   el.innerHTML=out.length?`⚠ לא זמינים בתאריך הזה: ${awayTxt(d,out)}`:''}
 /* ---- reminders: performers subscribe (name + email) -> Google Apps Script in the manager's account (reminders/Code.gs)
    sends a confirmation mail, then calendar invites + a day-before email. Emails are never stored in this repo. ---- */
@@ -197,13 +198,13 @@ function render(){
   const T=[['set','סט ליסט'],['rh','חזרות'+(nUp?` (${nUp})`:'')]];
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
   // keep what the admin typed across redraws (e.g. after an error); cleared only after a successful add
-  const keep={},ks=[...document.querySelectorAll('#app .songs input:checked')].map(x=>x.value);
+  const keep={},ks=[...document.querySelectorAll('#app .songs:not(.wapick) input:checked')].map(x=>x.value);
   document.querySelectorAll('#app [id^="a_"],#app [id^="s_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
   if(window.clearForm){clearForm=false;for(const k in keep)if(k.startsWith('a_'))delete keep[k];ks.length=0}
   if(window.clearSub){clearSub=false;for(const k in keep)if(k.startsWith('s_'))delete keep[k]}
   try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)();
     for(const k in keep){const e=document.getElementById(k);if(e){if(e.type==='checkbox')e.checked=keep[k];else e.value=keep[k]}}
-    ks.forEach(v=>{const e=document.querySelector(`#app .songs input[value="${v}"]`);if(e)e.checked=true})}
+    ks.forEach(v=>{const e=document.querySelector(`#app .songs:not(.wapick) input[value="${v}"]`);if(e)e.checked=true})}
   catch(e){console.error(e);$('#app').innerHTML='<div class="empty">משהו השתבש בתצוגה 🎸<br>נסו לרענן את הדף.</div>'}
 }
 
@@ -310,14 +311,16 @@ function adminPanel(){
    <label>הערות</label><textarea id="a_n" rows="2" placeholder="אופציונלי – למשל: להביא מגבר, מתחילים בדיוק בזמן">${esc(v.note||'')}</textarea>
    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${ed?`<button class="btn" onclick="addR()" ${busy?'disabled':''}>שמירת שינויים</button>
    <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>`}</div>${msg}
-   <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><b>הודעת וואטסאפ – כל החזרות הקרובות</b>
-   <div class="mute sendto">לשלוח ל: ${sendTo(upcoming())}</div>
-   <pre class="wa" dir="rtl">${esc(waText())}</pre>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()">העתקה</button><a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText())}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a></div></div>
+   <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><b>הודעת וואטסאפ</b>
+   ${(()=>{const up=upcoming();if(!up.length)return '';const sel=waSel();return `<div class="mute" style="margin:6px 0 2px">אילו חזרות לכלול? <button class="link" onclick="waPick=null;render()">כולן</button> · <button class="link" onclick="waPick=new Set();render()">אף אחת</button></div>
+   <div class="songs wapick">${up.map(r=>`<label><input type="checkbox" ${sel.some(x=>x.id===r.id)?'checked':''} onchange="waToggle('${r.id}',this.checked)"> ${esc(shortD(r.date))} ${esc(r.time)}</label>`).join('')}</div>`})()}
+   <div class="mute sendto">לשלוח ל: ${waSel().length?sendTo(waSel()):'— בחר/י לפחות חזרה אחת'}</div>
+   <pre class="wa" dir="rtl">${esc(waText(waSel()))}</pre>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()" ${waSel().length?'':'disabled'}>העתקה</button>${waSel().length?`<a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText(waSel()))}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a>`:''}</div></div>
    <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`}
 function addR(){
   const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
-  const f={date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs input:checked')].map(x=>+x.value),note:($('#a_n')?$('#a_n').value:'').trim()};
+  const f={date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),note:($('#a_n')?$('#a_n').value:'').trim()};
   if(editId){const id=editId;
     run(async()=>{await saveR(l=>{if(!l.some(x=>x.id===id))throw new Error('החזרה כבר לא קיימת – אולי נמחקה');return l.map(x=>x.id===id?{...x,...f}:x)},`Edit rehearsal ${date} ${time}`);editId=null;clearForm=true},'השינויים נשמרו – יתעדכנו אצל כולם תוך כדקה');return}
   const rec={id:'r'+Date.now(),...f};
@@ -332,9 +335,14 @@ function delR(id){const r=rehearsals.find(x=>x.id===id);if(!r||!confirm(`למח�
   if(editId===id){editId=null;clearForm=true}
   run(()=>saveR(l=>l.filter(x=>x.id!==id),`Remove rehearsal ${r.date}`),'החזרה נמחקה – תתעדכן אצל כולם תוך כדקה')}
 // WhatsApp message: all upcoming rehearsals, or just one (id)
-function waText(id){const l=id?rehearsals.filter(r=>r.id===id):upcoming();
-  if(!l.length)return '🎸 *נשף רוק – חזרות*\n\nעדיין לא נקבעו חזרות.';
-  return '🎸 *נשף רוק – '+(id?'חזרה':'חזרות')+'*\n\n'+l.map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')+'\n\n🔗 '+location.origin+location.pathname}
+// which upcoming rehearsals go into the admin's WhatsApp message (null = all)
+let waPick=null;
+const waSel=()=>upcoming().filter(r=>!waPick||waPick.has(r.id));
+function waToggle(id,on){if(!waPick)waPick=new Set(upcoming().map(r=>r.id));on?waPick.add(id):waPick.delete(id);render()}
+// WhatsApp message for a list of rehearsals (default: all upcoming); one rehearsal -> singular heading
+function waText(list){const l=list||upcoming();
+  if(!l.length)return upcoming().length?'(לא נבחרו חזרות)':'🎸 *נשף רוק – חזרות*\n\nעדיין לא נקבעו חזרות.';
+  return '🎸 *נשף רוק – '+(l.length===1?'חזרה':'חזרות')+'*\n\n'+l.map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')+'\n\n🔗 '+location.origin+location.pathname}
 // reminder for one rehearsal: when, where, songs, who plays (and who is away) — opens WhatsApp ready to send
 function remindText(id){const r=rehearsals.find(x=>x.id===id);if(!r)return '';
   const t=today(),tm=new Date();tm.setDate(tm.getDate()+1);
@@ -350,7 +358,7 @@ function remindText(id){const r=rehearsals.find(x=>x.id===id);if(!r)return '';
 function sendTo(rs){const set=new Set();rs.forEach(r=>neededFor(r).forEach(n=>{if(!awayOn(n,r.date))set.add(n)}));
   return set.size?[...set].sort((a,b)=>a.localeCompare(b,'he')).map(esc).join(', '):'אין חזרות קרובות'}
 function remindWA(id){const t=remindText(id);if(t)window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener')}
-function copyWA(id){const t=waText(id);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
+function copyWA(){if(!waSel().length)return;const t=waText(waSel());(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
 $('#adm').onclick=()=>{admin=!admin;adminMsg='';
   $('#adm').classList.toggle('on',admin);$('#adm').textContent=admin?'✓ יציאה מניהול':'🔧 ניהול חזרות';
   tab='rh';if(admin)openAdmin();else{render();loadR()}};
