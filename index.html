@@ -132,7 +132,7 @@ function rhCard(r){
    ${r.note?`<div class="note">📝 ${esc(r.note)}</div>`:''}
    ${me&&!past?(needed?(awayOn(me,r.date)?`<div class="away">✈ ${esc(me)} לא זמין/ה בתאריך הזה</div>`:`<div class="need">✓ ${esc(me)} נדרש/ת</div>`):`<div class="mute">${esc(me)} – לא נדרש/ת</div>`):''}
    ${(()=>{if(past)return '';const out=neededFor(r).filter(n=>awayOn(n,r.date));return out.length?`<div class="away">⚠ לא זמינים: ${awayTxt(r.date,out)}</div>`:''})()}
-   ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button>${past?'':`<button class="link" onclick="copyWA('${r.id}')">וואטסאפ</button>`}</div>`:''}</div>`}
+   ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button>${past?'':`<button class="link" onclick="remindWA('${r.id}')">📲 תזכורת בוואטסאפ</button>`}</div>`:''}</div>`}
 
 const VIEWS={
   set(){
@@ -333,6 +333,18 @@ function delR(id){const r=rehearsals.find(x=>x.id===id);if(!r||!confirm(`למח�
 function waText(id){const l=id?rehearsals.filter(r=>r.id===id):upcoming();
   if(!l.length)return '🎸 *נשף רוק – חזרות*\n\nעדיין לא נקבעו חזרות.';
   return '🎸 *נשף רוק – '+(id?'חזרה':'חזרות')+'*\n\n'+l.map(r=>`📅 ${fmtDate(r.date)} · ${r.time}${r.place?'\n📍 '+r.place:''}\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}${r.note?'\n📝 '+r.note:''}`).join('\n\n')+'\n\n🔗 '+location.origin+location.pathname}
+// reminder for one rehearsal: when, where, songs, who plays (and who is away) — opens WhatsApp ready to send
+function remindText(id){const r=rehearsals.find(x=>x.id===id);if(!r)return '';
+  const t=today(),tm=new Date();tm.setDate(tm.getDate()+1);
+  const when=r.date===t?'היום':r.date===ymd(tm)?'מחר':fmtDate(r.date);
+  const ppl=neededFor(r),out=ppl.filter(n=>awayOn(n,r.date)),inn=ppl.filter(n=>!out.includes(n)).sort((a,b)=>a.localeCompare(b,'he'));
+  return `🎸 *תזכורת: חזרה ${when} ב-${r.time}*${r.date!==t&&when!==fmtDate(r.date)?' ('+fmtDate(r.date)+')':''}`+
+    (r.place?`\n📍 ${r.place}`:'')+
+    `\n🎵 ${r.songs&&r.songs.length?r.songs.map(songT).join(', '):'כל הסט'}`+
+    (r.note?`\n📝 ${r.note}`:'')+
+    `\n\n👥 ${inn.join(', ')}`+(out.length?`\n✈ לא זמינים: ${out.join(', ')}`:'')+
+    `\n\n🔗 ${location.origin+location.pathname}`}
+function remindWA(id){const t=remindText(id);if(t)window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener')}
 function copyWA(id){const t=waText(id);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('הועתק'),()=>prompt('העתק/י:',t))}
 $('#adm').onclick=()=>{admin=!admin;adminMsg='';
   $('#adm').classList.toggle('on',admin);$('#adm').textContent=admin?'✓ יציאה מניהול':'🔧 ניהול חזרות';
