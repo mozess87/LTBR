@@ -15,7 +15,7 @@
 const SITE = 'https://mozess87.github.io/LTBR/';   // the public site (where rehearsals.json lives)
 const CAL_NAME = 'LTBR – חזרות';
 const TZ = 'Asia/Jerusalem';
-const HOURS = 3;                                     // rehearsal length in the calendar
+const HOURS = 2;                                     // rehearsal length in the calendar
 const REMIND_HOUR = 18;                              // daily reminder email for tomorrow, local time
 const P = PropertiesService.getScriptProperties();
 
