@@ -48,6 +48,16 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .rh .need{color:var(--ok);font-weight:600;font-size:14px}
 .away{color:var(--gold);font-weight:600;font-size:14px}
 .sendto{font-size:13px;margin-top:4px}
+.stat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}
+.stat .sname{text-align:start;font-weight:600;color:var(--ink);padding:0}
+.stat .sbar{grid-column:1;height:6px;background:var(--card2);border-radius:3px;overflow:hidden}
+.stat .sbar i{display:block;height:100%;background:var(--ok)}
+.stat .snum{grid-column:2;grid-row:1;font-size:14px;font-weight:600}
+.stat .stars{grid-column:2;grid-row:2 / span 2;white-space:nowrap}
+.stat .stars button{border:0;background:none;padding:2px;font-size:20px;line-height:1;color:var(--line);cursor:pointer}
+.stat .stars button.on{color:var(--gold)}
+.stat .slast{grid-column:1;font-size:12px}
+.stat.zero .sname,.stat.zero .snum{color:var(--red)}
 .rh .note{font-size:14px;margin:4px 0;white-space:pre-wrap}
 pre.wa{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:220px;overflow:auto}
 a.btn{text-decoration:none;display:inline-block}
@@ -247,8 +257,43 @@ async function loadR(){
     else{const r=await fetch(RFILE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;rehearsals=cleanR(await r.json())}
     srcNote='';
   }catch(e){srcNote=(admin&&tok()&&e&&e.message)?'✗ '+e.message+' – אפשר להתנתק ולהגדיר מחדש למטה':'לא הצלחנו לטעון את רשימת החזרות העדכנית. נסו לרענן.'}
-  await loadU();
+  await loadU();await loadPrep();
   render();updAway()}
+/* ---- per-song stats for the admin: rehearsals held / scheduled, last one, and a readiness score (prep.json, 1–5) ---- */
+const PFILE='prep.json';
+let prep={},prepMsg='',prepBusy=false;
+const cleanP=o=>{const r={};if(o&&typeof o==='object')for(const k in o){const v=+o[k];if(SONGS.some(s=>s.n==k)&&v>=1&&v<=5)r[k]=Math.round(v)}return r};
+async function loadPrep(){try{
+  if(admin&&tok()){const {text}=await ghRead(PFILE);prep=cleanP(text?JSON.parse(text):{})}
+  else{const r=await fetch(PFILE+'?t='+Date.now(),{cache:'no-store'});prep=r.ok?cleanP(await r.json()):{}}}catch(e){}}
+async function setPrep(n,v){if(prepBusy)return;prepBusy=true;prepMsg='⏳ שומר…';render();
+  try{for(let i=0;;i++){const {text,sha}=await ghRead(PFILE);const cur=cleanP(text?JSON.parse(text):{});
+      if(v)cur[n]=v;else delete cur[n];
+      const r=await ghWrite(PFILE,JSON.stringify(cur,null,1)+'\n',sha,`Readiness: ${songT(n)} = ${v||'none'}`);
+      if(r.ok){prep=cur;prepMsg='✓ נשמר';break}
+      if((r.status!==409&&r.status!==422)||i>=2)throw new Error(ghErr(r.status))}}
+  catch(e){prepMsg='✗ '+(e&&e.message||'השמירה נכשלה')}
+  prepBusy=false;render()}
+// a rehearsal "happened" once its date+time has passed; no songs = the whole set
+function songStats(){const now=new Date(),nowS=ymd(now)+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  return SONGS.map(s=>{const rs=rehearsals.filter(r=>!r.songs||!r.songs.length||r.songs.includes(s.n));
+    const held=rs.filter(r=>(r.date+' '+(r.time||'23:59'))<nowS).sort((a,b)=>b.date.localeCompare(a.date));
+    return {s,held:held.length,whole:held.filter(r=>!r.songs||!r.songs.length).length,plan:rs.length-held.length,last:held[0]&&held[0].date,score:prep[s.n]||0}})
+  .sort((a,b)=>a.held-b.held||a.score-b.score||a.s.n-b.s.n)}
+function statsCard(){const st=songStats(),mx=Math.max(1,...st.map(x=>x.held));
+  const dm=d=>{const x=new Date(d+'T00:00');return x.getDate()+'.'+(x.getMonth()+1)};
+  return `<div class="card"><b>כמה חזרות לכל שיר</b>
+   <div class="mute" style="margin:4px 0 8px">הכי פחות חזרות למעלה. ★ = כמה אנחנו מוכנים (לחיצה על אותו כוכב מוחקת). לחיצה על שם שיר פותחת חזרה חדשה איתו.</div>
+   ${st.map(x=>`<div class="stat ${x.held?'':'zero'}">
+     <button class="link sname" onclick="rhWithSong(${x.s.n})">${esc(x.s.t)}</button>
+     <div class="sbar"><i style="width:${Math.round(x.held/mx*100)}%"></i></div>
+     <div class="snum">${x.held}${x.plan?` <span class="mute">· +${x.plan} מתוכננת</span>`:''}</div>
+     <div class="stars">${[1,2,3,4,5].map(v=>`<button class="${v<=x.score?'on':''}" ${prepBusy?'disabled':''} onclick="setPrep(${x.s.n},${v===x.score?0:v})" aria-label="מוכנות ${v}">★</button>`).join('')}</div>
+     <div class="mute slast">${x.last?'אחרונה: '+dm(x.last)+(x.whole?` · ${x.whole} מתוכן עם כל הסט`:''):'עדיין לא הייתה חזרה'}</div></div>`).join('')}
+   ${prepMsg?`<div style="margin-top:8px;font-weight:600">${esc(prepMsg)}</div>`:''}</div>`}
+function rhWithSong(n){if(busy)return;editId=null;adminMsg='';clearForm=true;tab='rh';render();
+  const c=document.querySelector(`#app .songs:not(.wapick) input[value="${n}"]`);if(c){c.checked=true;updAway()}
+  const f=$('#rhForm');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})}
 // apply a change on top of the latest file and commit it; retry if someone saved in between
 async function saveR(change,msg){
   for(let i=0;i<3;i++){
@@ -317,7 +362,7 @@ function adminPanel(){
    <div class="mute sendto">לשלוח ל: ${waSel().length?sendTo(waSel()):'— בחר/י לפחות חזרה אחת'}</div>
    <pre class="wa" dir="rtl">${esc(waText(waSel()))}</pre>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()" ${waSel().length?'':'disabled'}>העתקה</button>${waSel().length?`<a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText(waSel()))}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a>`:''}</div></div>
-   <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`}
+   <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`+statsCard()}
 function addR(){
   const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
   const f={date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),note:($('#a_n')?$('#a_n').value:'').trim()};
