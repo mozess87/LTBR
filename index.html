@@ -58,6 +58,14 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .stat .stars button.on{color:var(--gold)}
 .stat .slast{grid-column:1;font-size:12px}
 .stat.zero .sname,.stat.zero .snum{color:var(--red)}
+.fold>.fhead{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;background:none;border:0;padding:0;font:inherit;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;text-align:start}
+.fold .farrow{transition:transform .15s;color:var(--mute,#888)}
+.fold.closed .farrow{transform:rotate(90deg)}
+.fold.closed>.fbody{display:none}
+.fold.card>.fbody{margin-top:8px}
+.fold.group{margin:14px 0 0}
+.fold.group>.fhead{font-size:14px;font-weight:600;color:var(--mute,#888);padding:4px;margin-bottom:6px}
+.fold.group.closed>.fhead{margin-bottom:0}
 .rh .note{font-size:14px;margin:4px 0;white-space:pre-wrap}
 pre.wa{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:220px;overflow:auto}
 a.btn{text-decoration:none;display:inline-block}
@@ -146,6 +154,16 @@ function rhCard(r){
    ${(()=>{if(past)return '';const out=neededFor(r).filter(n=>awayOn(n,r.date));return out.length?`<div class="away">⚠ לא זמינים: ${awayTxt(r.date,out)}</div>`:''})()}
    ${admin?`<div style="display:flex;gap:14px"><button class="link" onclick="editR('${r.id}')">עריכה</button><button class="link" onclick="delR('${r.id}')">מחיקה</button>${past?'':`<button class="link" onclick="remindWA('${r.id}')">📲 תזכורת בוואטסאפ</button>`}</div>${past?'':`<div class="mute sendto">לשלוח ל: ${sendTo([r])}</div>`}`:''}</div>`}
 
+/* ---- collapsible sections; open/closed is remembered per browser. Toggling only flips a class, so nothing typed is lost ---- */
+const foldState=()=>store.get('fold',{})||{};
+function fold(key,title,body,o={}){const st=foldState(),open=o.force||(key in st?st[key]:o.def!==false);
+  return `<div class="fold ${o.group?'group':'card'} ${open?'':'closed'}" data-fold="${key}"${o.id?` id="${o.id}"`:''}>
+   <button class="fhead" onclick="toggleFold(this)" aria-expanded="${open}"><span>${title}</span><span class="farrow">▾</span></button><div class="fbody">${body}</div></div>`}
+function toggleFold(b){const el=b.parentElement,open=el.classList.toggle('closed')===false;b.setAttribute('aria-expanded',open);
+  const st=foldState();st[el.dataset.fold]=open;store.set('fold',st)}
+function openFold(key){const st=foldState();st[key]=true;store.set('fold',st)}
+function foldAll(open){const st=foldState();document.querySelectorAll('#app .fold').forEach(el=>{el.classList.toggle('closed',!open);st[el.dataset.fold]=open;
+  el.querySelector('.fhead').setAttribute('aria-expanded',open)});store.set('fold',st)}
 const VIEWS={
   set(){
     const f=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select id="flt" onchange="setMe(this.value||null)"><option value="">כולם – הסט המלא</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)} (${new Set(people[n].map(x=>x.s.n)).size})</option>`).join('')}</select></div>`;
@@ -158,7 +176,7 @@ const VIEWS={
     const rel=r=>!mine||!r.songs||!r.songs.length||r.songs.some(n=>mine.includes(n));
     const all=upcoming(),up=all.filter(rel),past=rehearsals.filter(r=>!all.includes(r)&&rel(r)).sort((a,b)=>b.date.localeCompare(a.date));
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
-    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+subBox()+(up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`)+awayList()+(past.length?`<div class="mute" style="margin:14px 4px 0">חזרות שהיו</div>`+past.map(rhCard).join(''):'')}
+    return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+subBox()+fold('up',`חזרות קרובות${up.length?` (${up.length})`:''}`,up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`,{group:true})+awayList()+(past.length?fold('past',`חזרות שהיו (${past.length})`,past.map(rhCard).join(''),{group:true,def:false}):'')}
 };
 /* ---- unavailability: unavailable.json = [{name, from, to}] — no reasons, just unavailable (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
 let unavail=[];
@@ -170,7 +188,7 @@ function neededFor(r){const sg=r.songs&&r.songs.length?SONGS.filter(s=>r.songs.i
 const awayTxt=(d,ns)=>ns.map(esc).join(', ');
 function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.from.localeCompare(b.from));
   if(!l.length)return '';
-  return `<div class="mute" style="margin:14px 4px 0">לא זמינים</div><div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</div>`).join('')+`</div>`}
+  return fold('away',`לא זמינים (${l.length})`,`<div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</div>`).join('')+`</div>`,{group:true})}
 // live warning under the admin form
 function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
   const songs=[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
@@ -282,7 +300,7 @@ function songStats(){const now=new Date(),nowS=ymd(now)+' '+String(now.getHours(
   .sort((a,b)=>a.held-b.held||a.score-b.score||a.s.n-b.s.n)}
 function statsCard(){const st=songStats(),mx=Math.max(1,...st.map(x=>x.held));
   const dm=d=>{const x=new Date(d+'T00:00');return x.getDate()+'.'+(x.getMonth()+1)};
-  return `<div class="card"><b>כמה חזרות לכל שיר</b>
+  return fold('stats','📊 כמה חזרות לכל שיר',`
    <div class="mute" style="margin:4px 0 8px">הכי פחות חזרות למעלה. ★ = כמה אנחנו מוכנים (לחיצה על אותו כוכב מוחקת). לחיצה על שם שיר פותחת חזרה חדשה איתו.</div>
    ${st.map(x=>`<div class="stat ${x.held?'':'zero'}">
      <button class="link sname" onclick="rhWithSong(${x.s.n})">${esc(x.s.t)}</button>
@@ -290,8 +308,8 @@ function statsCard(){const st=songStats(),mx=Math.max(1,...st.map(x=>x.held));
      <div class="snum">${x.held}${x.plan?` <span class="mute">· +${x.plan} מתוכננת</span>`:''}</div>
      <div class="stars">${[1,2,3,4,5].map(v=>`<button class="${v<=x.score?'on':''}" ${prepBusy?'disabled':''} onclick="setPrep(${x.s.n},${v===x.score?0:v})" aria-label="מוכנות ${v}">★</button>`).join('')}</div>
      <div class="mute slast">${x.last?'אחרונה: '+dm(x.last)+(x.whole?` · ${x.whole} מתוכן עם כל הסט`:''):'עדיין לא הייתה חזרה'}</div></div>`).join('')}
-   ${prepMsg?`<div style="margin-top:8px;font-weight:600">${esc(prepMsg)}</div>`:''}</div>`}
-function rhWithSong(n){if(busy)return;editId=null;adminMsg='';clearForm=true;tab='rh';render();
+   ${prepMsg?`<div style="margin-top:8px;font-weight:600">${esc(prepMsg)}</div>`:''}`,{def:false})}
+function rhWithSong(n){if(busy)return;openFold('form');editId=null;adminMsg='';clearForm=true;tab='rh';render();
   const c=document.querySelector(`#app .songs:not(.wapick) input[value="${n}"]`);if(c){c.checked=true;updAway()}
   const f=$('#rhForm');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})}
 // apply a change on top of the latest file and commit it; retry if someone saved in between
@@ -347,7 +365,7 @@ function adminPanel(){
   const d=new Date();d.setDate(d.getDate()+1);
   const ed=editId?rehearsals.find(x=>x.id===editId):null;if(editId&&!ed)editId=null;
   const v=ed||{date:ymd(d),time:'20:30',place:'',songs:[],note:''},vs=v.songs||[];
-  return `<div class="card" id="rhForm"><b>${ed?'עריכת חזרה':'חזרה חדשה'}</b>
+  return fold('form',ed?'✏️ עריכת חזרה':'➕ חזרה חדשה',`
    <div class="row2"><div><label>תאריך</label><input type="date" id="a_d" value="${esc(v.date)}" oninput="updAway()"></div><div><label>שעה</label><input type="time" id="a_t" value="${esc(v.time)}"></div></div>
    <label>מקום</label><input id="a_p" placeholder="מקום החזרה" list="placeList" autocomplete="off" value="${esc(v.place||'')}">
    <datalist id="placeList">${knownPlaces().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
@@ -355,14 +373,15 @@ function adminPanel(){
    <div class="away" id="a_away" style="margin-top:8px"></div>
    <label>הערות</label><textarea id="a_n" rows="2" placeholder="אופציונלי – למשל: להביא מגבר, מתחילים בדיוק בזמן">${esc(v.note||'')}</textarea>
    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${ed?`<button class="btn" onclick="addR()" ${busy?'disabled':''}>שמירת שינויים</button>
-   <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>`}</div>${msg}
-   <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><b>הודעת וואטסאפ</b>
+   <button class="btn alt" onclick="cancelEdit()">ביטול</button>`:`<button class="btn" onclick="addR()" ${busy?'disabled':''}>הוסף לכולם</button>`}</div>${msg}`,{id:'rhForm',force:!!(ed||msg)})+
+   fold('wa','📲 הודעת וואטסאפ',`
    ${(()=>{const up=upcoming();if(!up.length)return '';const sel=waSel();return `<div class="mute" style="margin:6px 0 2px">אילו חזרות לכלול? <button class="link" onclick="waPick=null;render()">כולן</button> · <button class="link" onclick="waPick=new Set();render()">אף אחת</button></div>
    <div class="songs wapick">${up.map(r=>`<label><input type="checkbox" ${sel.some(x=>x.id===r.id)?'checked':''} onchange="waToggle('${r.id}',this.checked)"> ${esc(shortD(r.date))} ${esc(r.time)}</label>`).join('')}</div>`})()}
    <div class="mute sendto">לשלוח ל: ${waSel().length?sendTo(waSel()):'— בחר/י לפחות חזרה אחת'}</div>
    <pre class="wa" dir="rtl">${esc(waText(waSel()))}</pre>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()" ${waSel().length?'':'disabled'}>העתקה</button>${waSel().length?`<a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText(waSel()))}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a>`:''}</div></div>
-   <div class="mute" style="margin-top:8px;display:flex;gap:14px"><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div></div>`+statsCard()}
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copyWA()" ${waSel().length?'':'disabled'}>העתקה</button>${waSel().length?`<a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(waText(waSel()))}" target="_blank" rel="noopener">פתיחה בוואטסאפ</a>`:''}</div>`,{def:false})+
+   statsCard()+
+   `<div class="mute" style="margin:0 4px 12px;display:flex;gap:14px"><button class="link" onclick="foldAll(false)">לכווץ הכול</button><button class="link" onclick="foldAll(true)">לפתוח הכול</button><span style="flex:1"></span><button class="link" onclick="keyState='setup';adminMsg='';render()">החלפת סיסמה</button><button class="link" onclick="logout()">התנתקות</button></div>`}
 function addR(){
   const date=$('#a_d').value,time=$('#a_t').value;if(!date||!time){adminMsg='✗ חסר תאריך או שעה';render();return}
   const f={date,time,place:$('#a_p').value.trim(),songs:[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),note:($('#a_n')?$('#a_n').value:'').trim()};
