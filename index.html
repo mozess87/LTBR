@@ -66,6 +66,7 @@ header p{margin:4px 0 0;color:var(--hink);opacity:.8}
 .fold.group{margin:14px 0 0}
 .fold.group>.fhead{font-size:14px;font-weight:600;color:var(--mute,#888);padding:4px;margin-bottom:6px}
 .fold.group.closed>.fhead{margin-bottom:0}
+.awayrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rh .note{font-size:14px;margin:4px 0;white-space:pre-wrap}
 pre.wa{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:220px;overflow:auto}
 a.btn{text-decoration:none;display:inline-block}
@@ -178,7 +179,7 @@ const VIEWS={
     const sel=`<div class="card filter"><label style="margin:0 0 6px">סינון לפי מבצע/ת</label><select onchange="setMe(this.value||null)"><option value="">כולם – כל החזרות</option>${names.map(n=>`<option value="${esc(n)}" ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
     return (admin?adminPanel():'')+(srcNote?`<div class="card mute">${esc(srcNote)}</div>`:'')+sel+subBox()+fold('up',`חזרות קרובות${up.length?` (${up.length})`:''}`,up.length?up.map(rhCard).join(''):`<div class="empty">${me?'אין חזרות קרובות עבורך 🎸':'עדיין לא נקבעו חזרות 🎸<br>נעדכן כאן.'}</div>`,{group:true})+awayList()+(past.length?fold('past',`חזרות שהיו (${past.length})`,past.map(rhCard).join(''),{group:true,def:false}):'')}
 };
-/* ---- unavailability: unavailable.json = [{name, from, to}] — no reasons, just unavailable (dates YYYY-MM-DD, inclusive). Edited by hand in the repo. ---- */
+/* ---- unavailability: unavailable.json = [{name, from, to}] — no reasons, just unavailable (dates YYYY-MM-DD, inclusive). The admin adds/removes entries from the "לא זמינים" section. ---- */
 let unavail=[];
 const cleanU=a=>(Array.isArray(a)?a:[]).filter(u=>u&&typeof u.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(u.from||'')).map(u=>({name:u.name,from:u.from,to:/^\d{4}-\d{2}-\d{2}$/.test(u.to||'')?u.to:u.from}));
 async function loadU(){try{const r=await fetch('unavailable.json?t='+Date.now(),{cache:'no-store'});if(r.ok)unavail=cleanU(await r.json())}catch(e){}}
@@ -186,9 +187,32 @@ const awayOn=(n,d)=>unavail.find(u=>u.name===n&&u.from<=d&&d<=u.to);
 // who plays in this rehearsal (no songs = the whole set)
 function neededFor(r){const sg=r.songs&&r.songs.length?SONGS.filter(s=>r.songs.includes(s.n)):SONGS;return [...new Set(sg.flatMap(s=>s.r.flatMap(x=>x[1])))]}
 const awayTxt=(d,ns)=>ns.map(esc).join(', ');
-function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.from.localeCompare(b.from));
-  if(!l.length)return '';
-  return fold('away',`לא זמינים (${l.length})`,`<div class="card">`+l.map(u=>`<div>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</div>`).join('')+`</div>`,{group:true})}
+let uMsg='',uBusy=false;
+function awayList(){const t=today(),l=unavail.filter(u=>u.to>=t).sort((a,b)=>a.from.localeCompare(b.from)),ad=admin&&tok();
+  if(!l.length&&!ad)return '';
+  const key=u=>esc(JSON.stringify([u.name,u.from,u.to]));
+  return fold('away',`לא זמינים (${l.length})`,`<div class="card">`+(l.length?l.map(u=>`<div class="awayrow"><span>✈ <b>${esc(u.name)}</b> · ${shortD(u.from)}${u.to!==u.from?' – '+shortD(u.to):''}</span>${ad?`<button class="link" ${uBusy?'disabled':''} onclick="delU(${key(u)})" aria-label="מחיקה">✕</button>`:''}</div>`).join(''):'<div class="mute">אין כרגע</div>')+
+   (ad?`<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)"><b>הוספת חוסר זמינות</b>
+    <label>מי</label><select id="u_n"><option value="">בחר/י…</option>${names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
+    <div class="row2"><div><label>מתאריך</label><input id="u_f" type="date" min="${t}" onchange="const x=$('#u_t');if(x&&(!x.value||x.value<this.value))x.value=this.value"></div><div><label>עד תאריך</label><input id="u_t" type="date" min="${t}"></div></div>
+    <div style="margin-top:10px"><button class="btn" onclick="addU()" ${uBusy?'disabled':''}>הוספה</button></div>
+    ${uMsg?`<div style="margin-top:8px;font-weight:600">${esc(uMsg)}</div>`:''}</div>`:'')+`</div>`,{group:true,force:!!uMsg})}
+// commit a change to unavailable.json on top of the latest version (retry on a concurrent edit)
+async function saveU(change,msg){if(uBusy)return;uBusy=true;uMsg='⏳ שומר…';render();
+  try{for(let i=0;;i++){const {text,sha}=await ghRead(UFILE);const cur=change(cleanU(text?JSON.parse(text):[]));
+      const r=await ghWrite(UFILE,JSON.stringify(cur,null,1)+'\n',sha,msg);
+      if(r.ok){unavail=cur;uMsg='✓ נשמר';clearUf=true;break}
+      if((r.status!==409&&r.status!==422)||i>=2)throw new Error(ghErr(r.status))}}
+  catch(e){uMsg='✗ '+(e&&e.message||'השמירה נכשלה')}
+  uBusy=false;render();updAway()}
+var clearUf=false;const UFILE='unavailable.json';
+function addU(){const n=$('#u_n').value,f=$('#u_f').value,t=$('#u_t').value||f;
+  if(!n){uMsg='✗ בחר/י שם';render();return}
+  if(!f){uMsg='✗ בחר/י תאריך התחלה';render();return}
+  if(t<f){uMsg='✗ תאריך הסיום לפני ההתחלה';render();return}
+  saveU(cur=>[...cur.filter(u=>!(u.name===n&&u.from===f&&u.to===t)),{name:n,from:f,to:t}].sort((a,b)=>a.from.localeCompare(b.from)),`Unavailable: ${n} ${f}–${t}`)}
+function delU(k){const [n,f,t]=k;if(!confirm(`למחוק את חוסר הזמינות של ${n}?`))return;
+  saveU(cur=>cur.filter(u=>!(u.name===n&&u.from===f&&u.to===t)),`Unavailable removed: ${n} ${f}–${t}`)}
 // live warning under the admin form
 function updAway(){const el=$('#a_away');if(!el)return;const d=$('#a_d').value;if(!d){el.innerHTML='';return}
   const songs=[...document.querySelectorAll('.songs:not(.wapick) input:checked')].map(x=>+x.value),out=neededFor({songs}).filter(n=>awayOn(n,d));
@@ -227,8 +251,9 @@ function render(){
   $('#tabs').innerHTML=T.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
   // keep what the admin typed across redraws (e.g. after an error); cleared only after a successful add
   const keep={},ks=[...document.querySelectorAll('#app .songs:not(.wapick) input:checked')].map(x=>x.value);
-  document.querySelectorAll('#app [id^="a_"],#app [id^="s_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
+  document.querySelectorAll('#app [id^="a_"],#app [id^="s_"],#app [id^="u_"]').forEach(e=>keep[e.id]=e.type==='checkbox'?e.checked:e.value);
   if(window.clearForm){clearForm=false;for(const k in keep)if(k.startsWith('a_'))delete keep[k];ks.length=0}
+  if(window.clearUf){clearUf=false;for(const k in keep)if(k.startsWith('u_'))delete keep[k]}
   if(window.clearSub){clearSub=false;for(const k in keep)if(k.startsWith('s_'))delete keep[k]}
   try{$('#app').innerHTML=(VIEWS[tab]||VIEWS.set)();
     for(const k in keep){const e=document.getElementById(k);if(e){if(e.type==='checkbox')e.checked=keep[k];else e.value=keep[k]}}
